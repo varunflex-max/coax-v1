@@ -17,9 +17,9 @@ jobs:
 
       - name: Run pg_dump against Supabase
         env:
-          SUPABASE_DB_URL: ${{ postgresql://postgres:Gainwillmatter1@db.grkvalsoutbhdjmxouwj.supabase.co:5432/postgres }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          if [ -z "postgresql://postgres:Gainwillmatter1@db.grkvalsoutbhdjmxouwj.supabase.co:5432/postgres" ]; then
+          if [ -z "$SUPABASE_DB_URL" ]; then
             echo "SUPABASE_DB_URL secret is not configured."
             exit 1
           fi
