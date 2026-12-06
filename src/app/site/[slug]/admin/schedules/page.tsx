@@ -1,0 +1,252 @@
+"use client";
+
+import * as React from "react";
+import { useClinicAdminContext } from "@/components/layouts/AdminShell";
+import { Button } from "@/components/ui/Button";
+import { Input, Select } from "@/components/ui/FormControls";
+import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { hasClinicPermission } from "@/lib/auth/roles";
+
+interface ScheduleRequestRow {
+  id: string;
+  request_type: "leave" | "holiday" | "schedule_change";
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+  status: "pending" | "approved" | "rejected";
+  clinic_memberships?:
+    | { profiles?: { full_name?: string } | { full_name?: string }[] }
+    | { profiles?: { full_name?: string } | { full_name?: string }[] }[];
+}
+
+export default function AdminSchedulesPage() {
+  const { clinic, activeRoles } = useClinicAdminContext();
+  const canApprove = hasClinicPermission(activeRoles, "schedule:manage");
+  const canRequest =
+    hasClinicPermission(activeRoles, "schedule:request_leave") || canApprove;
+
+  const [requests, setRequests] = React.useState<ScheduleRequestRow[]>([]);
+  const [requestType, setRequestType] = React.useState<
+    "leave" | "holiday" | "schedule_change"
+  >("leave");
+  const [startDate, setStartDate] = React.useState("");
+  const [endDate, setEndDate] = React.useState("");
+  const [reason, setReason] = React.useState("");
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const loadSchedules = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clinics/${clinic.id}/schedules`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Unable to load schedule requests.");
+        return;
+      }
+      setRequests(json.data.requests ?? []);
+    } catch {
+      setError("Unable to load schedule requests.");
+    } finally {
+      setLoading(false);
+    }
+  }, [clinic.id]);
+
+  React.useEffect(() => {
+    void loadSchedules();
+  }, [loadSchedules]);
+
+  async function handleSubmitRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!startDate || !endDate) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clinics/${clinic.id}/schedules`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestType,
+          startsAt: new Date(`${startDate}T00:00:00Z`).toISOString(),
+          endsAt: new Date(`${endDate}T23:59:00Z`).toISOString(),
+          reason: reason || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Unable to submit request.");
+        return;
+      }
+      setReason("");
+      await loadSchedules();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDecision(
+    requestId: string,
+    status: "approved" | "rejected",
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/clinics/${clinic.id}/schedules`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId, status }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Unable to update request.");
+        return;
+      }
+      await loadSchedules();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Dentist Schedules &amp; Leave Requests
+        </h1>
+        <p className="text-sm text-slate-600">
+          Dentists submit leave or schedule-change requests; authorized staff
+          approve or reject them.
+        </p>
+      </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+
+      {canRequest && (
+        <Card title="Submit Leave or Schedule-Change Request">
+          <form onSubmit={handleSubmitRequest} className="grid gap-4 sm:grid-cols-4">
+            <Select
+              id="req-type"
+              label="Request Type"
+              value={requestType}
+              onChange={(e) =>
+                setRequestType(
+                  e.target.value as "leave" | "holiday" | "schedule_change",
+                )
+              }
+              options={[
+                { value: "leave", label: "Leave" },
+                { value: "holiday", label: "Holiday" },
+                { value: "schedule_change", label: "Schedule Change" },
+              ]}
+            />
+            <Input
+              id="req-start"
+              label="Start Date"
+              type="date"
+              required
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+            />
+            <Input
+              id="req-end"
+              label="End Date"
+              type="date"
+              required
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+            />
+            <Input
+              id="req-reason"
+              label="Reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Conference, PTO…"
+            />
+            <div className="sm:col-span-4">
+              <Button type="submit" size="sm" disabled={busy}>
+                {busy ? "Submitting…" : "Submit Request"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      <Card title="Leave & Schedule Change Requests">
+        {loading ? (
+          <p className="text-sm text-slate-500">Loading schedule requests…</p>
+        ) : requests.length === 0 ? (
+          <EmptyState
+            title="No schedule requests"
+            description="Dentist leave and schedule-change requests will appear here."
+          />
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {requests.map((req) => {
+              const member = Array.isArray(req.clinic_memberships)
+                ? req.clinic_memberships[0]
+                : req.clinic_memberships;
+              const profile = Array.isArray(member?.profiles)
+                ? member?.profiles[0]
+                : member?.profiles;
+
+              return (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {profile?.full_name || "Clinic Dentist"}
+                      </span>
+                      <StatusBadge
+                        label={req.status}
+                        tone={
+                          req.status === "approved"
+                            ? "success"
+                            : req.status === "rejected"
+                              ? "danger"
+                              : "warning"
+                        }
+                      />
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {req.request_type} ·{" "}
+                      {new Date(req.starts_at).toLocaleDateString()} to{" "}
+                      {new Date(req.ends_at).toLocaleDateString()}
+                      {req.reason ? ` — ${req.reason}` : ""}
+                    </p>
+                  </div>
+
+                  {canApprove && req.status === "pending" && (
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => handleDecision(req.id, "approved")}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        disabled={busy}
+                        onClick={() => handleDecision(req.id, "rejected")}
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

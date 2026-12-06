@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+:root {
+  --coax-primary: #0f766e;
+  --coax-primary-hover: #115e59;
+  --coax-bg: #f8fafc;
+  --coax-surface: #ffffff;
+  --coax-border: #e2e8f0;
+  --clinic-primary: #0f766e;
+}
+
+body {
+  background-color: var(--coax-bg);
+  color: #0f172a;
+}

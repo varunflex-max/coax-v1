@@ -1,0 +1,434 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/Button";
+import { Input, Select, Textarea } from "@/components/ui/FormControls";
+import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
+import { bookingRequestSchema } from "@/modules/contracts";
+import { DEMO_AVAILABLE_SLOTS, DEMO_TREATMENTS } from "@/modules/fixtures";
+
+export default function ClinicBookingPage() {
+  const params = useParams<{ slug: string }>();
+  const searchParams = useSearchParams();
+  const slug = params.slug ?? "brightsmile";
+
+  const [liveClinicId, setLiveClinicId] = React.useState<string | null>(null);
+  const [treatments, setTreatments] = React.useState(DEMO_TREATMENTS);
+  const [liveDentists, setLiveDentists] = React.useState<{ id: string }[]>([]);
+  const [liveSlots, setLiveSlots] = React.useState<
+    {
+      dentistMembershipId: string;
+      dentistName: string;
+      startsAt: string;
+      endsAt: string;
+      label: string;
+    }[]
+  >([]);
+  const [selectedLiveSlot, setSelectedLiveSlot] = React.useState<{
+    dentistMembershipId: string;
+    startsAt: string;
+    label: string;
+  } | null>(null);
+  const [slotsLoading, setSlotsLoading] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+
+  const initialTreatment =
+    searchParams.get("treatment") ?? DEMO_TREATMENTS[0]?.id ?? "";
+
+  const [treatmentId, setTreatmentId] = React.useState(initialTreatment);
+  const [preferredDate, setPreferredDate] = React.useState("2026-12-04");
+  const [slotOrWindow, setSlotOrWindow] = React.useState(
+    DEMO_AVAILABLE_SLOTS[0] ?? "",
+  );
+  const [fullName, setFullName] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [notes, setNotes] = React.useState("");
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>(
+    {},
+  );
+  const [submittedType, setSubmittedType] = React.useState<
+    "instant" | "approval" | null
+  >(null);
+
+  React.useEffect(() => {
+    fetch(`/api/site/${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.ok && json.data?.clinic?.id && !json.data?.unavailable) {
+          setLiveClinicId(json.data.clinic.id);
+          if (Array.isArray(json.data.treatments) && json.data.treatments.length > 0) {
+            const mapped = json.data.treatments.map(
+              (t: {
+                id: string;
+                name: string;
+                description?: string;
+                duration_minutes: number;
+                is_instant_bookable: boolean;
+                display_price_usd?: number | null;
+              }) => ({
+                id: t.id,
+                name: t.name,
+                description: t.description ?? "",
+                durationMinutes: t.duration_minutes,
+                isInstantBookable: t.is_instant_bookable,
+                displayPriceUsd: t.display_price_usd ?? undefined,
+                isActive: true,
+              }),
+            );
+            setTreatments(mapped);
+            setTreatmentId((prev) =>
+              mapped.some((m: { id: string }) => m.id === prev)
+                ? prev
+                : mapped[0].id,
+            );
+          }
+          if (Array.isArray(json.data.dentists)) {
+            setLiveDentists(json.data.dentists);
+          }
+        }
+      })
+      .catch(() => {
+        // Keep demo preview fallback
+      });
+  }, [slug]);
+
+  const selectedTreatment =
+    treatments.find((t) => t.id === treatmentId) ?? treatments[0]!;
+
+  React.useEffect(() => {
+    if (!liveClinicId || !preferredDate || !treatmentId || !selectedTreatment.isInstantBookable) {
+      setLiveSlots([]);
+      setSelectedLiveSlot(null);
+      return;
+    }
+
+    setSlotsLoading(true);
+    fetch(
+      `/api/clinics/${liveClinicId}/slots?date=${encodeURIComponent(preferredDate)}&treatmentId=${encodeURIComponent(treatmentId)}`,
+      { cache: "no-store" },
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.ok && Array.isArray(json.data?.slots)) {
+          setLiveSlots(json.data.slots);
+          const first = json.data.slots[0] ?? null;
+          setSelectedLiveSlot(first);
+          if (first) setSlotOrWindow(first.label);
+        } else {
+          setLiveSlots([]);
+          setSelectedLiveSlot(null);
+        }
+      })
+      .catch(() => {
+        setLiveSlots([]);
+        setSelectedLiveSlot(null);
+      })
+      .finally(() => setSlotsLoading(false));
+  }, [liveClinicId, preferredDate, treatmentId, selectedTreatment.isInstantBookable]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFieldErrors({});
+    setSubmitError(null);
+
+    const parsed = bookingRequestSchema.safeParse({
+      treatmentId,
+      fullName,
+      email,
+      phone,
+      preferredDate,
+      slotOrWindow: selectedTreatment.isInstantBookable
+        ? slotOrWindow
+        : slotOrWindow || "Morning (Preferred)",
+      notes,
+    });
+
+    if (!parsed.success) {
+      const nextErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (key && !nextErrors[key]) {
+          nextErrors[key] = issue.message;
+        }
+      }
+      setFieldErrors(nextErrors);
+      return;
+    }
+
+    if (!liveClinicId) {
+      setSubmittedType(
+        selectedTreatment.isInstantBookable ? "instant" : "approval",
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let startsAtIso: string;
+      let assignedDentistId = liveDentists[0]?.id;
+
+      if (selectedTreatment.isInstantBookable) {
+        if (!selectedLiveSlot) {
+          setSubmitError(
+            "No available time slot is selected for this date. Please pick another date or treatment.",
+          );
+          return;
+        }
+        startsAtIso = selectedLiveSlot.startsAt;
+        assignedDentistId = selectedLiveSlot.dentistMembershipId;
+      } else {
+        const hour = slotOrWindow.includes("Afternoon") ? "13:00:00" : "09:00:00";
+        startsAtIso = new Date(`${preferredDate}T${hour}Z`).toISOString();
+      }
+
+      const res = await fetch(`/api/clinics/${liveClinicId}/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          treatmentId,
+          dentistMembershipId: selectedTreatment.isInstantBookable
+            ? assignedDentistId
+            : undefined,
+          startsAt: startsAtIso,
+          fullName,
+          email,
+          phone,
+          patientNotes: notes || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setSubmitError(json.error?.message ?? "Unable to submit booking.");
+        return;
+      }
+      setSubmittedType(
+        selectedTreatment.isInstantBookable ? "instant" : "approval",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
+          <Link
+            href={`/site/${slug}`}
+            className="text-sm font-medium text-teal-700 hover:underline"
+          >
+            ← Back to {slug}.coax.com
+          </Link>
+          <Link
+            href={`/site/${slug}/patient`}
+            className="text-sm text-slate-600 hover:text-teal-700"
+          >
+            Patient Portal
+          </Link>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-6 px-6 py-10">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Book an Appointment
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Guest booking is supported — no account required.
+          </p>
+        </div>
+
+        {submittedType === "instant" && (
+          <Alert tone="success" title="Appointment Confirmed (Preview)">
+            Your instant booking for{" "}
+            <strong>{selectedTreatment.name}</strong> on{" "}
+            <strong>{preferredDate}</strong> at <strong>{slotOrWindow}</strong>{" "}
+            has been staged. In production, a Resend confirmation email is sent
+            to {email}.
+          </Alert>
+        )}
+
+        {submittedType === "approval" && (
+          <Alert tone="warning" title="Appointment Request Submitted">
+            Your request for <strong>{selectedTreatment.name}</strong> on{" "}
+            <strong>{preferredDate}</strong> has been received with status{" "}
+            <strong>Requested</strong>. Clinic staff will review and confirm
+            your dentist and exact time via email.
+          </Alert>
+        )}
+
+        {submitError && (
+          <Alert tone="danger" title="Booking Error">
+            {submitError}
+          </Alert>
+        )}
+
+        <Card
+          title="Appointment Details"
+          actions={
+            <StatusBadge
+              label={
+                selectedTreatment.isInstantBookable
+                  ? "Instant Booking"
+                  : "Approval-Based"
+              }
+              tone={selectedTreatment.isInstantBookable ? "info" : "warning"}
+            />
+          }
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <Select
+              id="treatmentId"
+              label="Treatment / Service"
+              value={treatmentId}
+              onChange={(e) => {
+                setTreatmentId(e.target.value);
+                setSubmittedType(null);
+              }}
+              options={treatments.map((t) => ({
+                value: t.id,
+                label: `${t.name} (${t.durationMinutes} min${
+                  t.isInstantBookable ? " · Instant" : " · Approval"
+                })`,
+              }))}
+              error={fieldErrors.treatmentId}
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                id="preferredDate"
+                label="Preferred Date"
+                type="date"
+                value={preferredDate}
+                onChange={(e) => setPreferredDate(e.target.value)}
+                error={fieldErrors.preferredDate}
+              />
+
+              {selectedTreatment.isInstantBookable ? (
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium text-slate-800">
+                    Available Time Slots
+                  </p>
+                  {liveClinicId ? (
+                    slotsLoading ? (
+                      <p className="text-xs text-slate-500">
+                        Checking dentist availability…
+                      </p>
+                    ) : liveSlots.length === 0 ? (
+                      <p className="text-xs text-amber-700">
+                        No open slots on {preferredDate}. Please try another date.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        {liveSlots.map((slot) => {
+                          const isSelected =
+                            selectedLiveSlot?.startsAt === slot.startsAt &&
+                            selectedLiveSlot?.dentistMembershipId ===
+                              slot.dentistMembershipId;
+                          return (
+                            <button
+                              key={`${slot.dentistMembershipId}-${slot.startsAt}`}
+                              type="button"
+                              onClick={() => {
+                                setSelectedLiveSlot(slot);
+                                setSlotOrWindow(slot.label);
+                              }}
+                              className={`h-9 rounded-md border text-xs font-medium ${
+                                isSelected
+                                  ? "border-teal-700 bg-teal-700 text-white"
+                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              {slot.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      {DEMO_AVAILABLE_SLOTS.map((slot) => (
+                        <button
+                          key={slot}
+                          type="button"
+                          onClick={() => setSlotOrWindow(slot)}
+                          className={`h-9 rounded-md border text-xs font-medium ${
+                            slotOrWindow === slot
+                              ? "border-teal-700 bg-teal-700 text-white"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <Select
+                  id="slotOrWindow"
+                  label="Preferred Time Window"
+                  value={slotOrWindow}
+                  onChange={(e) => setSlotOrWindow(e.target.value)}
+                  options={[
+                    { value: "Morning (08:30–12:00)", label: "Morning (08:30–12:00)" },
+                    { value: "Afternoon (12:00–17:00)", label: "Afternoon (12:00–17:00)" },
+                  ]}
+                />
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Input
+                id="fullName"
+                label="Full Name"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                error={fieldErrors.fullName}
+                placeholder="Jane Doe"
+              />
+              <Input
+                id="email"
+                label="Email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={fieldErrors.email}
+                placeholder="jane@example.com"
+              />
+              <Input
+                id="phone"
+                label="Phone"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                error={fieldErrors.phone}
+                placeholder="+1 555-0100"
+              />
+            </div>
+
+            <Textarea
+              id="notes"
+              label="Reason or Notes (Optional)"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Any symptoms or scheduling preferences"
+            />
+
+            <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+              {selectedTreatment.isInstantBookable
+                ? "Confirm Instant Appointment"
+                : "Submit Appointment Request"}
+            </Button>
+          </form>
+        </Card>
+      </main>
+    </div>
+  );
+}
