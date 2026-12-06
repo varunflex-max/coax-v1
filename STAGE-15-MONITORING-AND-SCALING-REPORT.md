@@ -171,5 +171,5 @@
 
 ## Deliverable 15 — Unresolved Issues and Future Recommendations
 
-1. **Add `SUPABASE_DB_URL` to GitHub Secrets** so `.github/workflows/supabase-backup.yml` runs daily (High — approved RPO ≤ 24h / RTO ≤ 4h).
+1. **Database Backups:** `.github/workflows/supabase-backup.yml` was removed at the project owner's request. Enable Supabase Pro daily backups/PITR (or manual `pg_dump` exports) before onboarding production clinics.
 2. **Provision `RAZORPAY_*` & `CRON_SECRET`** in `.env.local` / Vercel and test Razorpay sandbox webhooks (Step 3).
