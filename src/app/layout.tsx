@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { WebVitalsReporter } from "@/components/shell/WebVitalsReporter";
 import "./globals.css";
 
@@ -18,6 +19,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
         <WebVitalsReporter />
         {children}
+        <Analytics />
       </body>
     </html>
   );
