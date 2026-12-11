@@ -101,6 +101,8 @@ export default function AdminStaffPage() {
       setNewPlaintextCode(json.data.plaintextCode);
       setInvitedEmail("");
       await loadStaff();
+    } catch {
+      setError("Network error while generating code. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -120,6 +122,8 @@ export default function AdminStaffPage() {
         return;
       }
       await loadStaff();
+    } catch {
+      setError("Network error while revoking code. Please try again.");
     } finally {
       setBusy(false);
     }

@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "extensions": {
+    "assess": {
+      "version": "1.0.3",
+      "source": "local",
+      "manifest_hash": "sha256:befbb949a0d930de49512dfc0319adb10be6573360dec1d6144dffb95b968231",
+      "enabled": true,
+      "priority": 10,
+      "registered_commands": {},
+      "registered_skills": [
+        "speckit-assess-intake",
+        "speckit-assess-research",
+        "speckit-assess-define",
+        "speckit-assess-shape",
+        "speckit-assess-decide"
+      ],
+      "installed_at": "2026-12-11T08:49:45.020018+00:00"
+    }
+  }
+}

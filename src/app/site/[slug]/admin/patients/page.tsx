@@ -36,21 +36,22 @@ export default function AdminPatientsPage() {
   const [saving, setSaving] = React.useState(false);
 
   const loadPatients = React.useCallback(
-    async (q = "") => {
+    async (q = "", signal?: AbortSignal) => {
       setLoading(true);
       setError(null);
       try {
         const url = q.trim()
           ? `/api/clinics/${clinic.id}/patients?q=${encodeURIComponent(q.trim())}`
           : `/api/clinics/${clinic.id}/patients`;
-        const res = await fetch(url, { cache: "no-store" });
+        const res = await fetch(url, { cache: "no-store", signal });
         const json = await res.json();
         if (!json.ok) {
           setError(json.error?.message ?? "Unable to load patients.");
           return;
         }
         setPatients(json.data ?? []);
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setError("Unable to load patients.");
       } finally {
         setLoading(false);
@@ -60,7 +61,14 @@ export default function AdminPatientsPage() {
   );
 
   React.useEffect(() => {
-    void loadPatients(search);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void loadPatients(search, controller.signal);
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [loadPatients, search]);
 
   async function handleCreatePatient(e: React.FormEvent) {
@@ -91,6 +99,8 @@ export default function AdminPatientsPage() {
       setMedicalConditions("");
       setShowCreate(false);
       await loadPatients(search);
+    } catch {
+      setError("Network error while creating patient. Please try again.");
     } finally {
       setSaving(false);
     }

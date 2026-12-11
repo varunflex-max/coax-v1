@@ -8,7 +8,7 @@ import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
 const createLeaveSchema = z.object({
-  requestType: z.enum(["leave", "holiday", "schedule_change"]),
+  requestType: z.enum(["leave", "schedule_change"]),
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime(),
   reason: z.string().trim().max(500).optional(),
@@ -138,6 +138,7 @@ export async function PATCH(
       })
       .eq("id", parsed.requestId)
       .eq("clinic_id", clinicId)
+      .eq("status", "pending")
       .select("*")
       .single();
 

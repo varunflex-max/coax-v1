@@ -30,6 +30,19 @@ export const SUBSCRIPTION_PLANS = [
 
 export const MAX_CLINICS_PER_ACCOUNT = 5;
 
+export function getPlanPriceUsd(
+  planType: "monthly" | "six_month",
+  clinicLimit: number,
+): number {
+  if (planType === "monthly") {
+    if (clinicLimit <= 1) return 59;
+    if (clinicLimit === 2) return 79;
+    if (clinicLimit === 3) return 99;
+    return 110;
+  }
+  return clinicLimit <= 1 ? 329 : 399;
+}
+
 export interface ClinicSummary {
   id: string;
   slug: string;

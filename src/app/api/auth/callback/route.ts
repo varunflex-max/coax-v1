@@ -11,7 +11,12 @@ export async function GET(request: NextRequest) {
   if (code) {
     try {
       const supabase = await createSupabaseServerClient();
-      await supabase.auth.exchangeCodeForSession(code);
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) {
+        return NextResponse.redirect(
+          new URL("/onboarding/owner?authError=callback_failed", request.url),
+        );
+      }
     } catch {
       return NextResponse.redirect(
         new URL("/onboarding/owner?authError=callback_failed", request.url),

@@ -7,7 +7,7 @@ export function AppHeader() {
         <Link href="/" className="text-lg font-bold tracking-tight text-teal-700">
           COAX
         </Link>
-        <nav className="flex items-center gap-4 text-sm font-medium text-slate-700">
+        <nav aria-label="Primary navigation" className="flex items-center gap-4 text-sm font-medium text-slate-700">
           <Link href="/onboarding/owner" className="hover:text-teal-700">
             Clinic Owner / Manager
           </Link>

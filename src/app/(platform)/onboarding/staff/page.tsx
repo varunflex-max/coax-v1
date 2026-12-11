@@ -19,6 +19,7 @@ interface VerifiedInvite {
 export default function StaffOnboardingPage() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [authMode, setAuthMode] = React.useState<"signin" | "signup">("signin");
   const [codeInput, setCodeInput] = React.useState("");
   const [verified, setVerified] = React.useState<VerifiedInvite | null>(null);
   const [authUserEmail, setAuthUserEmail] = React.useState<string | null>(null);
@@ -107,11 +108,16 @@ export default function StaffOnboardingPage() {
           return;
         }
         const supabase = createSupabaseBrowserClient();
-        const { error: signInErr } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInErr) {
+        if (authMode === "signin") {
+          const { error: signInErr } = await supabase.auth.signInWithPassword({
+            email,
+            password,
+          });
+          if (signInErr) {
+            setError(signInErr.message);
+            return;
+          }
+        } else {
           const { data: signUpData, error: signUpErr } =
             await supabase.auth.signUp({ email, password });
           if (signUpErr) {
@@ -139,6 +145,8 @@ export default function StaffOnboardingPage() {
         return;
       }
       setJoined(true);
+    } catch {
+      setError("Network error while redeeming registration code. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -191,6 +199,7 @@ export default function StaffOnboardingPage() {
               label="Staff Email"
               type="email"
               required
+              disabled={Boolean(authUserEmail)}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="dentist@example.com"
@@ -221,14 +230,40 @@ export default function StaffOnboardingPage() {
                 />
               </div>
               {!verified.isDemo && !authUserEmail && (
-                <Input
-                  id="staff-password"
-                  label="Account Password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter or create password (min 8 chars)"
-                />
+                <div className="space-y-2">
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={authMode === "signin" ? "primary" : "outline"}
+                      aria-pressed={authMode === "signin"}
+                      onClick={() => setAuthMode("signin")}
+                    >
+                      Sign In
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={authMode === "signup" ? "primary" : "outline"}
+                      aria-pressed={authMode === "signup"}
+                      onClick={() => setAuthMode("signup")}
+                    >
+                      Create Account
+                    </Button>
+                  </div>
+                  <Input
+                    id="staff-password"
+                    label="Account Password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      authMode === "signin"
+                        ? "Enter your account password"
+                        : "Create a password (min 8 chars)"
+                    }
+                  />
+                </div>
               )}
               <p className="text-xs text-slate-600">
                 {verified.isDemo

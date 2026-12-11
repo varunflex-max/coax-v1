@@ -51,6 +51,8 @@ export async function GET(
           "id, starts_at, ends_at, status, booking_type, patients(full_name), treatments(name), clinic_memberships(id, profiles(full_name))",
         )
         .eq("clinic_id", clinicId)
+        .gte("starts_at", new Date().toISOString())
+        .in("status", ["requested", "confirmed", "checked_in", "rescheduled"])
         .order("starts_at", { ascending: true })
         .limit(10),
       supabase
@@ -64,6 +66,7 @@ export async function GET(
     return NextResponse.json({
       ok: true,
       data: {
+        serverTimestamp: new Date().toISOString(),
         appointmentCount: appointmentCount ?? 0,
         pendingRequestsCount: pendingRequestsCount ?? 0,
         patientCount: patientCount ?? 0,

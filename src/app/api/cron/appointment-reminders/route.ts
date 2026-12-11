@@ -1,14 +1,23 @@
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 
+function isValidCronAuth(authHeader: string | null, secret: string | undefined): boolean {
+  if (!secret || !authHeader) return false;
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  const actual = Buffer.from(authHeader, "utf8");
+  if (expected.length !== actual.length) return false;
+  return timingSafeEqual(expected, actual);
+}
+
 export async function GET(request: NextRequest) {
   try {
     const env = getServerEnv();
     const authHeader = request.headers.get("authorization");
-    if (!env.CRON_SECRET || authHeader !== `Bearer ${env.CRON_SECRET}`) {
+    if (!isValidCronAuth(authHeader, env.CRON_SECRET)) {
       throw new AppError("UNAUTHORIZED", "Invalid cron authorization.");
     }
 

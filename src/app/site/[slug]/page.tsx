@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Card, StatusBadge } from "@/components/ui/Primitives";
+import { Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import {
   DEMO_CLINICS,
   DEMO_STAFF,
@@ -52,7 +52,15 @@ export default async function PublicClinicSitePage({
           openingHours:
             typeof live.config.opening_hours === "string"
               ? live.config.opening_hours
-              : JSON.stringify(live.config.opening_hours ?? {}),
+              : live.config.opening_hours &&
+                  typeof live.config.opening_hours === "object" &&
+                  Object.keys(live.config.opening_hours).length > 0
+                ? Object.entries(
+                    live.config.opening_hours as Record<string, unknown>,
+                  )
+                    .map(([day, hours]) => `${day}: ${String(hours)}`)
+                    .join(" · ")
+                : DEMO_WEBSITE_CONFIG.openingHours,
         };
       }
       treatments = live.treatments.map((t) => ({
@@ -96,16 +104,20 @@ export default async function PublicClinicSitePage({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div
+      className="min-h-screen bg-slate-50"
+      style={{ fontFamily: websiteConfig.fontFamily }}
+    >
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <Link
             href={`/site/${slug}`}
-            className="text-lg font-bold text-teal-700"
+            className="text-lg font-bold"
+            style={{ color: websiteConfig.primaryColor }}
           >
             {clinic.name}
           </Link>
-          <nav className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-700">
+          <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-4 text-sm font-medium text-slate-700">
             <a href="#about" className="hover:text-teal-700">
               About
             </a>
@@ -126,7 +138,8 @@ export default async function PublicClinicSitePage({
             </Link>
             <Link
               href={`/site/${slug}/book`}
-              className="rounded-md bg-teal-700 px-4 py-2 text-white hover:bg-teal-800"
+              className="hidden rounded-md px-4 py-2 text-white transition-all duration-150 hover:opacity-90 active:scale-[0.98] md:inline-flex"
+              style={{ backgroundColor: websiteConfig.primaryColor }}
             >
               Book Appointment
             </Link>
@@ -134,9 +147,12 @@ export default async function PublicClinicSitePage({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-12 px-6 py-12">
-        <section className="rounded-xl border border-teal-200 bg-white p-8 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wide text-teal-700">
+      <main className="mx-auto max-w-5xl space-y-10 px-4 pt-8 pb-24 sm:space-y-12 sm:px-6 sm:py-12 md:pb-12">
+        <section className="animate-coax-fade-up rounded-xl border border-teal-200 bg-white p-6 shadow-xs sm:p-8">
+          <p
+            className="text-xs font-semibold uppercase tracking-wide"
+            style={{ color: websiteConfig.primaryColor }}
+          >
             {slug}.coax.com
           </p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
@@ -148,7 +164,8 @@ export default async function PublicClinicSitePage({
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               href={`/site/${slug}/book`}
-              className="inline-flex h-11 items-center rounded-md bg-teal-700 px-5 text-sm font-medium text-white hover:bg-teal-800"
+              className="inline-flex h-11 items-center rounded-md px-5 text-sm font-medium text-white hover:opacity-90"
+              style={{ backgroundColor: websiteConfig.primaryColor }}
             >
               Book an Appointment
             </Link>
@@ -173,54 +190,68 @@ export default async function PublicClinicSitePage({
           <h2 className="text-xl font-bold text-slate-900">
             Treatments &amp; Services
           </h2>
-          <div className="grid gap-4 md:grid-cols-3">
-            {treatments.map((treatment) => (
-              <Card
-                key={treatment.id}
-                title={treatment.name}
-                description={`${treatment.durationMinutes} min${
-                  treatment.displayPriceUsd
-                    ? ` · $${treatment.displayPriceUsd}`
-                    : ""
-                }`}
-              >
-                <p className="text-sm text-slate-600">{treatment.description}</p>
-                <div className="mt-4 flex items-center justify-between">
-                  <StatusBadge
-                    label={
-                      treatment.isInstantBookable
-                        ? "Instant Booking"
-                        : "Approval Required"
-                    }
-                    tone={treatment.isInstantBookable ? "info" : "warning"}
-                  />
-                  <Link
-                    href={`/site/${slug}/book?treatment=${treatment.id}`}
-                    className="text-xs font-semibold text-teal-700 hover:underline"
-                  >
-                    {treatment.isInstantBookable ? "Book Now →" : "Request →"}
-                  </Link>
-                </div>
-              </Card>
-            ))}
-          </div>
+          {treatments.length === 0 ? (
+            <EmptyState
+              title="No treatments published yet"
+              description="Check back soon or contact the clinic directly."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {treatments.map((treatment) => (
+                <Card
+                  key={treatment.id}
+                  title={treatment.name}
+                  description={`${treatment.durationMinutes} min${
+                    treatment.displayPriceUsd != null
+                      ? ` · $${treatment.displayPriceUsd}`
+                      : ""
+                  }`}
+                >
+                  <p className="text-sm text-slate-600">{treatment.description}</p>
+                  <div className="mt-4 flex items-center justify-between">
+                    <StatusBadge
+                      label={
+                        treatment.isInstantBookable
+                          ? "Instant Booking"
+                          : "Approval Required"
+                      }
+                      tone={treatment.isInstantBookable ? "info" : "warning"}
+                    />
+                    <Link
+                      href={`/site/${slug}/book?treatment=${treatment.id}`}
+                      className="text-xs font-semibold text-teal-700 hover:underline"
+                    >
+                      {treatment.isInstantBookable ? "Book Now →" : "Request →"}
+                    </Link>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </section>
 
         <section id="dentists" className="space-y-4">
           <h2 className="text-xl font-bold text-slate-900">
             Meet Our Dentists
           </h2>
-          <div className="grid gap-4 md:grid-cols-2">
-            {dentists.map((dentist) => (
-              <Card
-                key={dentist.id}
-                title={dentist.fullName}
-                description={dentist.displayTitle}
-              >
-                <p className="text-sm text-slate-600">{dentist.bio}</p>
-              </Card>
-            ))}
-          </div>
+          {dentists.length === 0 ? (
+            <EmptyState
+              title="Dentist profiles coming soon"
+              description="Our clinical team profiles are being updated."
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {dentists.map((dentist) => (
+                <Card
+                  key={dentist.id}
+                  title={dentist.fullName}
+                  description={dentist.displayTitle}
+                >
+                  <p className="text-sm text-slate-600">{dentist.bio}</p>
+                </Card>
+              ))}
+            </div>
+          )}
         </section>
 
         <section id="contact">
@@ -245,6 +276,16 @@ export default async function PublicClinicSitePage({
           </Card>
         </section>
       </main>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 p-3 backdrop-blur-xs md:hidden">
+        <Link
+          href={`/site/${slug}/book`}
+          className="flex h-12 w-full items-center justify-center rounded-lg text-sm font-semibold text-white shadow-sm transition-transform duration-150 active:scale-[0.98]"
+          style={{ backgroundColor: websiteConfig.primaryColor }}
+        >
+          Book Appointment
+        </Link>
+      </div>
     </div>
   );
 }

@@ -58,6 +58,8 @@ export function PlatformAdminClient({
         ),
       );
       setPendingTarget(null);
+    } catch {
+      setError("Network error while updating clinic status. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -126,61 +128,109 @@ export function PlatformAdminClient({
               description="No registered clinics match your current search or filter."
             />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="py-2.5 pr-4">Clinic</th>
-                    <th className="py-2.5 pr-4">Owner Email</th>
-                    <th className="py-2.5 pr-4">Plan</th>
-                    <th className="py-2.5 pr-4">Status</th>
-                    <th className="py-2.5 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filtered.map((row) => (
-                    <tr key={row.id}>
-                      <td className="py-3 pr-4 font-medium text-slate-900">
-                        {row.clinicName}
-                        <div className="text-xs text-slate-500">
-                          {row.slug}.coax.com
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-slate-600">
-                        {row.ownerEmail}
-                      </td>
-                      <td className="py-3 pr-4 text-slate-600">
-                        {row.planLabel}
-                      </td>
-                      <td className="py-3 pr-4">
-                        <StatusBadge
-                          label={row.status}
-                          tone={
-                            row.status === "active"
-                              ? "success"
-                              : row.status === "locked"
-                                ? "warning"
-                                : "danger"
-                          }
-                        />
-                      </td>
-                      <td className="py-3 text-right">
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          variant={
-                            row.status === "suspended" ? "outline" : "danger"
-                          }
-                          onClick={() => setPendingTarget(row)}
-                        >
-                          {row.status === "suspended" ? "Reactivate" : "Suspend"}
-                        </Button>
-                      </td>
+            <>
+              {/* Mobile stacked cards */}
+              <div className="space-y-3 md:hidden">
+                {filtered.map((row) => (
+                  <div
+                    key={row.id}
+                    className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">
+                          {row.clinicName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {row.slug}.coax.com · {row.planLabel}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        label={row.status}
+                        tone={
+                          row.status === "active"
+                            ? "success"
+                            : row.status === "locked"
+                              ? "warning"
+                              : "danger"
+                        }
+                      />
+                    </div>
+                    <p className="text-xs text-slate-600">{row.ownerEmail}</p>
+                    <Button
+                      size="md"
+                      className="w-full"
+                      disabled={busy}
+                      variant={
+                        row.status === "suspended" ? "outline" : "danger"
+                      }
+                      onClick={() => setPendingTarget(row)}
+                    >
+                      {row.status === "suspended"
+                        ? "Reactivate Clinic"
+                        : "Suspend Clinic"}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="py-2.5 pr-4">Clinic</th>
+                      <th className="py-2.5 pr-4">Owner Email</th>
+                      <th className="py-2.5 pr-4">Plan</th>
+                      <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5 text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filtered.map((row) => (
+                      <tr key={row.id}>
+                        <td className="py-3 pr-4 font-medium text-slate-900">
+                          {row.clinicName}
+                          <div className="text-xs text-slate-500">
+                            {row.slug}.coax.com
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-slate-600">
+                          {row.ownerEmail}
+                        </td>
+                        <td className="py-3 pr-4 text-slate-600">
+                          {row.planLabel}
+                        </td>
+                        <td className="py-3 pr-4">
+                          <StatusBadge
+                            label={row.status}
+                            tone={
+                              row.status === "active"
+                                ? "success"
+                                : row.status === "locked"
+                                  ? "warning"
+                                  : "danger"
+                            }
+                          />
+                        </td>
+                        <td className="py-3 text-right">
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            variant={
+                              row.status === "suspended" ? "outline" : "danger"
+                            }
+                            onClick={() => setPendingTarget(row)}
+                          >
+                            {row.status === "suspended" ? "Reactivate" : "Suspend"}
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </Card>
       </main>

@@ -52,7 +52,26 @@ export default function ClinicDashboardPage() {
   }, [clinic.id]);
 
   if (loading) {
-    return <p className="text-sm text-slate-500">Loading clinic dashboard…</p>;
+    return (
+      <div
+        role="status"
+        aria-label="Loading clinic dashboard"
+        className="space-y-6"
+      >
+        <div className="space-y-2">
+          <div className="h-7 w-64 animate-pulse rounded-md bg-slate-200" />
+          <div className="h-4 w-80 animate-pulse rounded-md bg-slate-200" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-28 animate-pulse rounded-lg border border-slate-200 bg-white p-5"
+            />
+          ))}
+        </div>
+      </div>
+    );
   }
 
   if (error || !data) {
@@ -60,7 +79,7 @@ export default function ClinicDashboardPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="animate-coax-fade-up space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           {clinic.name} — Operations Dashboard
@@ -71,7 +90,7 @@ export default function ClinicDashboardPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Card title="Appointments">
           <p className="text-2xl font-bold text-slate-900">
             {data.appointmentCount}

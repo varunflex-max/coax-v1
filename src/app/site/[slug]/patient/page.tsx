@@ -85,6 +85,8 @@ export default function PatientPortalPage() {
         return;
       }
       await loadPortal();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to sign in.");
     } finally {
       setBusy(false);
     }
@@ -117,6 +119,8 @@ export default function PatientPortalPage() {
       }
       setCancelTarget(null);
       await loadPortal();
+    } catch {
+      setError("Network error while cancelling appointment. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -144,8 +148,8 @@ export default function PatientPortalPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Patient Portal</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Optional patient account to view upcoming appointments and cancel or
-            reschedule.
+            Optional patient account to view upcoming appointments and cancel if
+            needed.
           </p>
         </div>
 

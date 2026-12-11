@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   createRazorpayOrder,
+  fetchRazorpayOrder,
   verifyRazorpayPaymentSignature,
 } from "@/lib/razorpay/client";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
@@ -281,7 +282,40 @@ export async function verifyAndActivateSubscriptionPayment(input: unknown) {
     );
   }
 
+  const order = await fetchRazorpayOrder(parsed.razorpayOrderId);
+  const expectedAmountCents =
+    getSubscriptionPriceUsd(parsed.planType, parsed.clinicLimit) * 100;
+
+  if (
+    order.currency !== "USD" ||
+    order.notes?.ownerUserId !== user.id ||
+    order.notes?.planType !== parsed.planType ||
+    Number(order.notes?.clinicLimit) !== parsed.clinicLimit ||
+    order.amount !== expectedAmountCents
+  ) {
+    throw new AppError(
+      "FORBIDDEN",
+      "Razorpay order details do not match the requested plan or owner.",
+    );
+  }
+
   const admin = createSupabaseAdminClient();
+  const paymentEventId = `payment:${parsed.razorpayPaymentId}`;
+  const { error: replayErr } = await admin.from("webhook_events").insert({
+    id: paymentEventId,
+    event_type: "payment.verified",
+  });
+
+  if (replayErr) {
+    if (replayErr.code === "23505") {
+      throw new AppError(
+        "CONFLICT",
+        "This Razorpay payment has already been redeemed.",
+      );
+    }
+    throw new AppError("INTERNAL_ERROR", "Unable to record payment verification.");
+  }
+
   const now = new Date();
   const months = parsed.planType === "six_month" ? 6 : 1;
   const periodEnd = new Date(now);

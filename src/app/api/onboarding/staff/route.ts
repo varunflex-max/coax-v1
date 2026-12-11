@@ -6,9 +6,14 @@ import {
   redeemStaffCodeSchema,
 } from "@/modules/staff/service";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
+import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET(request: NextRequest) {
   try {
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "anonymous";
+    await checkRateLimit(`staff-verify:${ip}`, 20, 60_000);
     const rawCode = request.nextUrl.searchParams.get("code") ?? "";
     const parsed = redeemStaffCodeSchema.parse({ code: rawCode });
     const codeHash = hashRegistrationCode(parsed.code);

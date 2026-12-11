@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
+import { useOfflineContext } from "@/components/offline/OfflineProvider";
 import { AllergyAlertBanner } from "@/components/shared/AllergyAlertBanner";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/FormControls";
@@ -20,6 +21,8 @@ interface PatientDetail {
   emergency_contact: string | null;
   medical_conditions: string | null;
   allergies: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 interface PatientAppointmentRow {
@@ -42,8 +45,10 @@ interface SoapVisitRow {
 export default function PatientDetailPage() {
   const params = useParams<{ slug: string; id: string }>();
   const { clinic, activeRoles } = useClinicAdminContext();
+  const { networkStatus, queueDraft } = useOfflineContext();
   const canReadClinical = hasClinicPermission(activeRoles, "clinical_notes:read");
   const canWriteClinical = hasClinicPermission(activeRoles, "clinical_notes:write");
+  const canWritePatients = hasClinicPermission(activeRoles, "patients:write");
 
   const [tab, setTab] = React.useState<"overview" | "appointments" | "clinical">(
     "overview",
@@ -54,7 +59,8 @@ export default function PatientDetailPage() {
   );
   const [visits, setVisits] = React.useState<SoapVisitRow[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
 
   const [treatmentsInput, setTreatmentsInput] = React.useState("");
   const [soapSubjective, setSoapSubjective] = React.useState("");
@@ -64,9 +70,21 @@ export default function PatientDetailPage() {
   const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
+  const [editingProfile, setEditingProfile] = React.useState(false);
+  const [profileForm, setProfileForm] = React.useState({
+    fullName: "",
+    phone: "",
+    email: "",
+    medicalConditions: "",
+    allergies: "",
+  });
+  const [savingProfile, setSavingProfile] = React.useState(false);
+  const [profileMsg, setProfileMsg] = React.useState<string | null>(null);
+  const [profileErr, setProfileErr] = React.useState<string | null>(null);
+
   const loadData = React.useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const patRes = await fetch(
         `/api/clinics/${clinic.id}/patients/${params.id}`,
@@ -74,7 +92,7 @@ export default function PatientDetailPage() {
       );
       const patJson = await patRes.json();
       if (!patJson.ok) {
-        setError(patJson.error?.message ?? "Patient not found.");
+        setLoadError(patJson.error?.message ?? "Patient not found.");
         return;
       }
       setPatient(patJson.data.patient);
@@ -91,7 +109,7 @@ export default function PatientDetailPage() {
         }
       }
     } catch {
-      setError("Unable to load patient record.");
+      setLoadError("Unable to load patient record.");
     } finally {
       setLoading(false);
     }
@@ -101,33 +119,146 @@ export default function PatientDetailPage() {
     void loadData();
   }, [loadData]);
 
+  function startEditProfile() {
+    if (!patient) return;
+    setProfileForm({
+      fullName: patient.full_name ?? "",
+      phone: patient.phone ?? "",
+      email: patient.email ?? "",
+      medicalConditions: patient.medical_conditions ?? "",
+      allergies: patient.allergies ?? "",
+    });
+    setProfileMsg(null);
+    setProfileErr(null);
+    setEditingProfile(true);
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canWritePatients || !patient) return;
+    setSavingProfile(true);
+    setProfileMsg(null);
+    setProfileErr(null);
+
+    const baseUpdatedAt = patient.updated_at ?? patient.created_at ?? null;
+    const payload = {
+      fullName: profileForm.fullName,
+      phone: profileForm.phone,
+      email: profileForm.email,
+      medicalConditions: profileForm.medicalConditions,
+      allergies: profileForm.allergies,
+    };
+
+    if (networkStatus === "offline") {
+      try {
+        await queueDraft({
+          entityType: "patient_profile",
+          entityId: patient.id,
+          payload,
+          baseUpdatedAt,
+        });
+        setEditingProfile(false);
+        setProfileMsg(
+          "Saved offline as pending draft — will sync automatically when reconnected.",
+        );
+      } catch {
+        setProfileErr("Unable to save local offline draft.");
+      } finally {
+        setSavingProfile(false);
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch(
+        `/api/clinics/${clinic.id}/patients/${patient.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, baseUpdatedAt }),
+        },
+      );
+      const json = await res.json();
+      if (!json.ok) {
+        setProfileErr(json.error?.message ?? "Unable to update patient.");
+        return;
+      }
+      setEditingProfile(false);
+      setProfileMsg("Patient profile updated.");
+      await loadData();
+    } catch {
+      try {
+        await queueDraft({
+          entityType: "patient_profile",
+          entityId: patient.id,
+          payload,
+          baseUpdatedAt,
+        });
+        setEditingProfile(false);
+        setProfileMsg(
+          "Network unavailable — saved offline as pending draft to sync on reconnect.",
+        );
+      } catch {
+        setProfileErr("Unable to update patient.");
+      }
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
   async function handleAddVisit(e: React.FormEvent) {
     e.preventDefault();
     if (!canWriteClinical || !patient) return;
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     setSavedMsg(null);
+    const visitPayload = {
+      patientId: patient.id,
+      treatmentsPerformed: treatmentsInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
+      medicalConditionsSnapshot: patient.medical_conditions ?? undefined,
+      allergiesSnapshot: patient.allergies ?? undefined,
+      soapSubjective,
+      soapObjective,
+      soapAssessment,
+      soapPlan,
+    };
+
+    if (networkStatus === "offline") {
+      try {
+        await queueDraft({
+          entityType: "clinical_visit",
+          entityId: patient.id,
+          payload: visitPayload,
+          baseUpdatedAt: null,
+        });
+        setTreatmentsInput("");
+        setSoapSubjective("");
+        setSoapObjective("");
+        setSoapAssessment("");
+        setSoapPlan("");
+        setSavedMsg(
+          "Saved offline as pending draft — will sync automatically when reconnected.",
+        );
+      } catch {
+        setSaveError("Unable to save local offline draft.");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`/api/clinics/${clinic.id}/clinical-visits`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          patientId: patient.id,
-          treatmentsPerformed: treatmentsInput
-            .split(",")
-            .map((t) => t.trim())
-            .filter(Boolean),
-          medicalConditionsSnapshot: patient.medical_conditions ?? undefined,
-          allergiesSnapshot: patient.allergies ?? undefined,
-          soapSubjective,
-          soapObjective,
-          soapAssessment,
-          soapPlan,
-        }),
+        body: JSON.stringify(visitPayload),
       });
       const json = await res.json();
       if (!json.ok) {
-        setError(json.error?.message ?? "Unable to save clinical visit.");
+        setSaveError(json.error?.message ?? "Unable to save clinical visit.");
         return;
       }
       setTreatmentsInput("");
@@ -137,6 +268,25 @@ export default function PatientDetailPage() {
       setSoapPlan("");
       setSavedMsg("SOAP clinical visit recorded.");
       await loadData();
+    } catch {
+      try {
+        await queueDraft({
+          entityType: "clinical_visit",
+          entityId: patient.id,
+          payload: visitPayload,
+          baseUpdatedAt: null,
+        });
+        setTreatmentsInput("");
+        setSoapSubjective("");
+        setSoapObjective("");
+        setSoapAssessment("");
+        setSoapPlan("");
+        setSavedMsg(
+          "Network unavailable — saved offline as pending draft to sync on reconnect.",
+        );
+      } catch {
+        setSaveError("Unable to save clinical visit. Please try again.");
+      }
     } finally {
       setSaving(false);
     }
@@ -146,8 +296,8 @@ export default function PatientDetailPage() {
     return <p className="text-sm text-slate-500">Loading patient record…</p>;
   }
 
-  if (error || !patient) {
-    return <Alert tone="danger">{error ?? "Patient not found."}</Alert>;
+  if (loadError || !patient) {
+    return <Alert tone="danger">{loadError ?? "Patient not found."}</Alert>;
   }
 
   return (
@@ -173,9 +323,11 @@ export default function PatientDetailPage() {
         conditions={patient.medical_conditions ?? undefined}
       />
 
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
+      <div role="tablist" aria-label="Patient record sections" className="flex gap-2 border-b border-slate-200 pb-2">
         <Button
           size="sm"
+          role="tab"
+          aria-selected={tab === "overview"}
           variant={tab === "overview" ? "primary" : "ghost"}
           onClick={() => setTab("overview")}
         >
@@ -183,6 +335,8 @@ export default function PatientDetailPage() {
         </Button>
         <Button
           size="sm"
+          role="tab"
+          aria-selected={tab === "appointments"}
           variant={tab === "appointments" ? "primary" : "ghost"}
           onClick={() => setTab("appointments")}
         >
@@ -191,6 +345,8 @@ export default function PatientDetailPage() {
         {canReadClinical && (
           <Button
             size="sm"
+            role="tab"
+            aria-selected={tab === "clinical"}
             variant={tab === "clinical" ? "primary" : "ghost"}
             onClick={() => setTab("clinical")}
           >
@@ -201,34 +357,123 @@ export default function PatientDetailPage() {
 
       {tab === "overview" && (
         <Card title="Patient Contact & Medical Summary">
-          <dl className="grid gap-4 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Address</dt>
-              <dd className="text-slate-900">{patient.address ?? "Not provided"}</dd>
+          {profileMsg && (
+            <div className="mb-3">
+              <Alert tone="success">{profileMsg}</Alert>
             </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">
-                Emergency Contact
-              </dt>
-              <dd className="text-slate-900">
-                {patient.emergency_contact ?? "Not provided"}
-              </dd>
+          )}
+          {profileErr && (
+            <div className="mb-3">
+              <Alert tone="danger">{profileErr}</Alert>
             </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">
-                Medical Conditions
-              </dt>
-              <dd className="text-slate-900">
-                {patient.medical_conditions ?? "None recorded"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">Allergies</dt>
-              <dd className="text-slate-900">
-                {patient.allergies ?? "None recorded"}
-              </dd>
-            </div>
-          </dl>
+          )}
+          {editingProfile ? (
+            <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  id="edit-patient-full-name"
+                  label="Full Name"
+                  value={profileForm.fullName}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, fullName: e.target.value }))
+                  }
+                  required
+                />
+                <Input
+                  id="edit-patient-phone"
+                  label="Phone"
+                  value={profileForm.phone}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, phone: e.target.value }))
+                  }
+                  required
+                />
+              </div>
+              <Input
+                id="edit-patient-email"
+                label="Email"
+                type="email"
+                value={profileForm.email}
+                onChange={(e) =>
+                  setProfileForm((p) => ({ ...p, email: e.target.value }))
+                }
+              />
+              <Textarea
+                id="edit-patient-conditions"
+                label="Medical Conditions"
+                value={profileForm.medicalConditions}
+                onChange={(e) =>
+                  setProfileForm((p) => ({
+                    ...p,
+                    medicalConditions: e.target.value,
+                  }))
+                }
+              />
+              <Textarea
+                id="edit-patient-allergies"
+                label="Allergies"
+                value={profileForm.allergies}
+                onChange={(e) =>
+                  setProfileForm((p) => ({ ...p, allergies: e.target.value }))
+                }
+              />
+              <div className="flex gap-2">
+                <Button type="submit" size="sm" disabled={savingProfile}>
+                  {savingProfile ? "Saving…" : "Save Changes"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setEditingProfile(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">Address</dt>
+                  <dd className="text-slate-900">
+                    {patient.address ?? "Not provided"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Emergency Contact
+                  </dt>
+                  <dd className="text-slate-900">
+                    {patient.emergency_contact ?? "Not provided"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Medical Conditions
+                  </dt>
+                  <dd className="text-slate-900">
+                    {patient.medical_conditions ?? "None recorded"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-slate-500">
+                    Allergies
+                  </dt>
+                  <dd className="text-slate-900">
+                    {patient.allergies ?? "None recorded"}
+                  </dd>
+                </div>
+              </dl>
+              {canWritePatients && (
+                <div className="mt-4">
+                  <Button size="sm" variant="outline" onClick={startEditProfile}>
+                    Edit Profile
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
         </Card>
       )}
 
@@ -269,6 +514,7 @@ export default function PatientDetailPage() {
 
       {tab === "clinical" && canReadClinical && (
         <div className="space-y-4">
+          {saveError && <Alert tone="danger">{saveError}</Alert>}
           {savedMsg && <Alert tone="success">{savedMsg}</Alert>}
 
           {canWriteClinical && (

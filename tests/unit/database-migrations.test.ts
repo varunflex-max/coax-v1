@@ -21,6 +21,7 @@ describe("Stage 8 database migrations & RLS security", () => {
       "0003_rls_and_security.sql",
       "0004_rls_and_security_hardening.sql",
       "0005_stage12_security_and_performance.sql",
+      "0006_security_and_rpc_hardening.sql",
     ]);
   });
 

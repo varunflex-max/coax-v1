@@ -14,6 +14,11 @@ function checkInMemoryRateLimit(
   windowMs: number,
 ): RateLimitDecision {
   const now = Date.now();
+  if (memoryBuckets.size > 500) {
+    for (const [k, v] of memoryBuckets.entries()) {
+      if (v.resetAt <= now) memoryBuckets.delete(k);
+    }
+  }
   const existing = memoryBuckets.get(key);
 
   if (!existing || existing.resetAt <= now) {
@@ -47,6 +52,26 @@ export async function checkRateLimit(
 
   try {
     const admin = createSupabaseAdminClient();
+    const { data: rpcData, error: rpcErr } = await admin.rpc(
+      "check_rate_limit",
+      {
+        p_key: key,
+        p_max_requests: maxRequests,
+        p_window_ms: windowMs,
+      },
+    );
+
+    if (!rpcErr && Array.isArray(rpcData) && rpcData[0]) {
+      const row = rpcData[0] as { allowed: boolean; remaining: number };
+      if (!row.allowed) {
+        throw new AppError(
+          "RATE_LIMITED",
+          "Too many attempts. Please wait a moment and try again.",
+        );
+      }
+      return { allowed: true, remaining: row.remaining };
+    }
+
     const now = new Date();
     const nextReset = new Date(now.getTime() + windowMs).toISOString();
 

@@ -2,13 +2,16 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { SubscriptionOptions } from "@/components/billing/SubscriptionOptions";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormControls";
 import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
+import { sanitizeAuthRedirectPath } from "@/lib/auth/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { clinicSlugSchema } from "@/lib/validation/common";
-import { MAX_CLINICS_PER_ACCOUNT, SUBSCRIPTION_PLANS } from "@/modules/contracts";
+import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
 import { DEMO_CLINICS } from "@/modules/fixtures";
 
 type AuthMode = "register" | "login" | "reset";
@@ -30,12 +33,13 @@ interface OwnerSubscription {
 }
 
 export default function OwnerOnboardingPage() {
+  const router = useRouter();
+  const [nextPath, setNextPath] = React.useState<string>("/");
   const [authMode, setAuthMode] = React.useState<AuthMode>("register");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [authUser, setAuthUser] = React.useState<{ id: string; email: string } | null>(null);
   const [subscription, setSubscription] = React.useState<OwnerSubscription | null>(null);
-  const [selectedPlan, setSelectedPlan] = React.useState<string>("trial");
   const [clinics, setClinics] = React.useState<OwnerClinicRow[]>(DEMO_CLINICS);
   const [clinicName, setClinicName] = React.useState("");
   const [slug, setSlug] = React.useState("");
@@ -61,6 +65,12 @@ export default function OwnerOnboardingPage() {
   }, []);
 
   React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const safeNext = sanitizeAuthRedirectPath(params.get("next"));
+    setNextPath(safeNext);
+    if (params.get("authError") === "callback_failed") {
+      setAuthError("Email verification or sign-in link failed or expired. Please try again.");
+    }
     void loadOwnerState();
   }, [loadOwnerState]);
 
@@ -87,6 +97,9 @@ export default function OwnerOnboardingPage() {
         if (data.session) {
           setAuthMessage("Owner account created and signed in.");
           await loadOwnerState();
+          if (nextPath !== "/") {
+            router.push(nextPath);
+          }
         } else {
           setAuthMessage(
             "Verification email sent. Please check your inbox and click the link to sign in.",
@@ -103,6 +116,9 @@ export default function OwnerOnboardingPage() {
         }
         setAuthMessage("Signed in successfully.");
         await loadOwnerState();
+        if (nextPath !== "/") {
+          router.push(nextPath);
+        }
       } else {
         const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
           email,
@@ -149,6 +165,68 @@ export default function OwnerOnboardingPage() {
       }
       setSubscription(json.data);
       setSuccess("7-day free trial activated on your account.");
+    } catch {
+      setError("Network error while activating trial. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStartPaidCheckout(
+    planType: "monthly" | "six_month",
+    clinicLimit: number,
+  ) {
+    setError(null);
+    setSuccess(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_checkout",
+          planType,
+          clinicLimit,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Could not start paid checkout.");
+        return;
+      }
+      setSuccess(
+        `Checkout order ${json.data.orderId} created for ${clinicLimit} clinic(s) ($${json.data.amountUsd} USD). Complete payment to activate.`,
+      );
+    } catch {
+      setError("Network error while starting checkout. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUpgradeClinicSize(requestedClinicLimit: number) {
+    setError(null);
+    setSuccess(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upgrade_tier",
+          requestedClinicLimit,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Could not start tier upgrade.");
+        return;
+      }
+      setSuccess(
+        `Upgrade order ${json.data.orderId} created for ${requestedClinicLimit} clinics ($${json.data.differenceUsd} USD difference).`,
+      );
+    } catch {
+      setError("Network error while upgrading clinic size tier.");
     } finally {
       setBusy(false);
     }
@@ -203,8 +281,8 @@ export default function OwnerOnboardingPage() {
 
     setBusy(true);
     try {
-      // Auto-start 7-day trial if owner selected trial and has no subscription yet
-      if (!subscription && selectedPlan === "trial") {
+      // Auto-start 7-day trial if owner has no subscription yet
+      if (!subscription) {
         const trialRes = await fetch("/api/onboarding/owner", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -237,6 +315,8 @@ export default function OwnerOnboardingPage() {
       setSlug("");
       setSuccess(`Clinic "${json.data.name}" registered in Supabase!`);
       await loadOwnerState();
+    } catch {
+      setError("Network error while registering clinic. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -350,58 +430,22 @@ export default function OwnerOnboardingPage() {
           </Card>
 
           <Card
-            title="2. Subscription Plan (USD)"
-            description="Approved COAX V1 pricing"
+            title="2. Choose Trial or Paid Subscription (USD)"
+            description="Start a 7-day free trial or configure a paid clinic-size program (1–5 clinics)"
           >
-            {subscription ? (
-              <div className="space-y-2 rounded-lg border border-teal-200 bg-teal-50 p-4 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold capitalize text-slate-900">
-                    {subscription.plan_type} Plan
-                  </span>
-                  <StatusBadge label={subscription.status} tone="success" />
-                </div>
-                <p className="text-xs text-slate-600">
-                  Clinic limit: {subscription.clinic_limit} clinic(s)
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {SUBSCRIPTION_PLANS.map((plan) => (
-                  <label
-                    key={plan.id}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${
-                      selectedPlan === plan.id
-                        ? "border-teal-600 bg-teal-50/50"
-                        : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="coax-plan"
-                      value={plan.id}
-                      checked={selectedPlan === plan.id}
-                      onChange={() => setSelectedPlan(plan.id)}
-                      className="mt-1"
-                    />
-                    <div className="text-sm">
-                      <p className="font-semibold text-slate-900">{plan.label}</p>
-                      <p className="text-xs text-slate-600">{plan.priceSummary}</p>
-                    </div>
-                  </label>
-                ))}
-                {authUser && selectedPlan === "trial" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleStartTrial}
-                    disabled={busy}
-                    className="mt-2 w-full"
-                  >
-                    Activate 7-Day Free Trial
-                  </Button>
-                )}
-              </div>
+            <SubscriptionOptions
+              subscription={subscription}
+              canAct={Boolean(authUser)}
+              busy={busy}
+              onStartTrial={handleStartTrial}
+              onStartPaidCheckout={handleStartPaidCheckout}
+              onUpgradeClinicSize={handleUpgradeClinicSize}
+            />
+            {!authUser && (
+              <p className="mt-3 text-xs text-slate-500">
+                Sign in or create an owner account in Step 1 to activate a trial
+                or start a paid subscription.
+              </p>
             )}
           </Card>
         </div>

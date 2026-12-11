@@ -63,13 +63,46 @@ export async function requireClinicPermission(
 
   const { data: clinic, error: clinicError } = await supabase
     .from("clinics")
-    .select("id, status")
+    .select("id, status, subscription_id")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .single();
 
   if (clinicError || !clinic) {
     throw new AppError("NOT_FOUND", "Clinic not found.");
+  }
+
+  let effectiveStatus = clinic.status as "active" | "locked" | "suspended";
+  if (
+    effectiveStatus === "active" &&
+    clinic.subscription_id &&
+    requiredPermission !== "subscription:manage"
+  ) {
+    const { data: sub } = await supabase
+      .from("subscriptions")
+      .select("status, plan_type, trial_ends_at, current_period_end")
+      .eq("id", clinic.subscription_id)
+      .maybeSingle();
+
+    if (sub) {
+      const nowMs = Date.now();
+      const trialExpired =
+        sub.plan_type === "trial" &&
+        sub.trial_ends_at &&
+        Date.parse(sub.trial_ends_at as string) < nowMs;
+      const periodExpired =
+        sub.plan_type !== "trial" &&
+        sub.current_period_end &&
+        Date.parse(sub.current_period_end as string) < nowMs;
+      const badStatus =
+        sub.status === "expired" ||
+        sub.status === "cancelled" ||
+        sub.status === "past_due";
+
+      if (badStatus || trialExpired || periodExpired) {
+        effectiveStatus = "locked";
+      }
+    }
   }
 
   const { data: membership, error: memberError } = await supabase
@@ -89,7 +122,7 @@ export async function requireClinicPermission(
   const roles = (membership.roles ?? []) as ClinicRole[];
   assertClinicMembershipPermission({
     clinicId,
-    clinicStatus: clinic.status as "active" | "locked" | "suspended",
+    clinicStatus: effectiveStatus,
     membershipStatus: membership.status as "active" | "inactive",
     roles,
     requiredPermission,

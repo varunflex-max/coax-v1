@@ -1,5 +1,7 @@
+import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyRazorpayWebhookSignature } from "@/lib/razorpay/client";
+import { getSubscriptionPriceUsd } from "@/modules/subscriptions/service";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { logApiEvent } from "@/server/logging/api-logger";
@@ -18,8 +20,32 @@ export async function POST(request: NextRequest) {
       event?: string;
       payload?: {
         subscription?: { entity?: { id?: string; status?: string } };
-        order?: { entity?: { notes?: { subscriptionId?: string; requestedClinicLimit?: string } } };
-        payment?: { entity?: { notes?: { subscriptionId?: string; requestedClinicLimit?: string } } };
+        order?: {
+          entity?: {
+            amount?: number;
+            currency?: string;
+            notes?: {
+              subscriptionId?: string;
+              requestedClinicLimit?: string;
+              ownerUserId?: string;
+              planType?: string;
+              clinicLimit?: string;
+            };
+          };
+        };
+        payment?: {
+          entity?: {
+            amount?: number;
+            currency?: string;
+            notes?: {
+              subscriptionId?: string;
+              requestedClinicLimit?: string;
+              ownerUserId?: string;
+              planType?: string;
+              clinicLimit?: string;
+            };
+          };
+        };
       };
     };
     try {
@@ -27,10 +53,10 @@ export async function POST(request: NextRequest) {
     } catch {
       throw new AppError("VALIDATION_ERROR", "Malformed Razorpay webhook JSON.");
     }
+    const eventType = payload.event ?? "unknown";
     const eventId =
       request.headers.get("x-razorpay-event-id") ??
-      `${payload.event ?? "unknown"}:${Date.now()}`;
-    const eventType = payload.event ?? "unknown";
+      `${eventType}:${createHash("sha256").update(rawBody).digest("hex")}`;
 
     const admin = createSupabaseAdminClient();
 
@@ -96,25 +122,71 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Handle order.paid / payment.captured for mid-cycle tier upgrades
+    // Handle order.paid / payment.captured for mid-cycle tier upgrades or initial checkouts
     const upgradeNotes =
       payload.payload?.order?.entity?.notes ??
       payload.payload?.payment?.entity?.notes;
-    if (
-      (eventType === "order.paid" || eventType === "payment.captured") &&
-      upgradeNotes?.subscriptionId &&
-      upgradeNotes?.requestedClinicLimit
-    ) {
-      const nextLimit = Number(upgradeNotes.requestedClinicLimit);
-      if (Number.isInteger(nextLimit) && nextLimit >= 1 && nextLimit <= 5) {
-        await admin
-          .from("subscriptions")
-          .update({
-            clinic_limit: nextLimit,
+    if (eventType === "order.paid" || eventType === "payment.captured") {
+      if (upgradeNotes?.subscriptionId && upgradeNotes.requestedClinicLimit) {
+        const nextLimit = Number(upgradeNotes.requestedClinicLimit);
+        if (Number.isInteger(nextLimit) && nextLimit >= 1 && nextLimit <= 5) {
+          await admin
+            .from("subscriptions")
+            .update({
+              clinic_limit: nextLimit,
+              pending_clinic_limit: null,
+              status: "active",
+            })
+            .eq("id", upgradeNotes.subscriptionId);
+        }
+      } else if (
+        upgradeNotes?.ownerUserId &&
+        (upgradeNotes.planType === "monthly" ||
+          upgradeNotes.planType === "six_month") &&
+        upgradeNotes.clinicLimit
+      ) {
+        const limit = Number(upgradeNotes.clinicLimit);
+        const entity =
+          payload.payload?.order?.entity ?? payload.payload?.payment?.entity;
+        const expectedCents =
+          Number.isInteger(limit) && limit >= 1 && limit <= 5
+            ? getSubscriptionPriceUsd(upgradeNotes.planType, limit) * 100
+            : -1;
+        if (
+          expectedCents > 0 &&
+          entity?.currency === "USD" &&
+          entity?.amount === expectedCents
+        ) {
+          const now = new Date();
+          const periodEnd = new Date(now);
+          periodEnd.setUTCMonth(
+            periodEnd.getUTCMonth() +
+              (upgradeNotes.planType === "six_month" ? 6 : 1),
+          );
+          const { data: existingSub } = await admin
+            .from("subscriptions")
+            .select("id")
+            .eq("owner_user_id", upgradeNotes.ownerUserId)
+            .maybeSingle();
+
+          const subPayload = {
+            owner_user_id: upgradeNotes.ownerUserId,
+            plan_type: upgradeNotes.planType,
+            clinic_limit: limit,
             pending_clinic_limit: null,
-            status: "active",
-          })
-          .eq("id", upgradeNotes.subscriptionId);
+            status: "active" as const,
+            current_period_start: now.toISOString(),
+            current_period_end: periodEnd.toISOString(),
+          };
+          if (existingSub) {
+            await admin
+              .from("subscriptions")
+              .update(subPayload)
+              .eq("id", existingSub.id);
+          } else {
+            await admin.from("subscriptions").insert(subPayload);
+          }
+        }
       }
     }
 

@@ -3,12 +3,16 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+import { OptimisticConflictError } from "@/modules/patients/service";
+
+const appliedClinicalDrafts = new Map<string, Record<string, unknown>>();
 
 /**
  * Approved SOAP clinical visit validation schema.
  * Visits are created manually by Dentist / permitted clinical staff (FR-F1).
  */
 export const createSoapClinicalVisitSchema = z.object({
+  draftId: z.string().uuid().optional(),
   patientId: z.string().uuid(),
   appointmentId: z.string().uuid().optional(),
   treatmentsPerformed: z.array(z.string().trim().min(1)).default([]),
@@ -60,6 +64,14 @@ export async function createManualClinicalVisit(
 ) {
   const parsed = createSoapClinicalVisitSchema.parse(input);
   const ctx = await requireClinicPermission(clinicId, "clinical_notes:write");
+
+  if (parsed.draftId) {
+    const cached = appliedClinicalDrafts.get(
+      `${clinicId}:create:${parsed.draftId}`,
+    );
+    if (cached) return cached;
+  }
+
   const supabase = await createSupabaseServerClient();
 
   const { data: patient, error: patientErr } = await supabase
@@ -113,6 +125,14 @@ export async function createManualClinicalVisit(
     throw new AppError("INTERNAL_ERROR", "Unable to save clinical visit.");
   }
 
+  if (parsed.draftId) {
+    if (appliedClinicalDrafts.size >= 500) appliedClinicalDrafts.clear();
+    appliedClinicalDrafts.set(
+      `${clinicId}:create:${parsed.draftId}`,
+      data as Record<string, unknown>,
+    );
+  }
+
   await recordClinicAuditEvent(supabase, {
     clinicId,
     actorUserId: ctx.user.id,
@@ -123,4 +143,130 @@ export async function createManualClinicalVisit(
   });
 
   return data;
+}
+
+export const updateSoapClinicalVisitSchema = z.object({
+  visitId: z.string().uuid(),
+  draftId: z.string().uuid().optional(),
+  baseUpdatedAt: z.string().nullable().optional(),
+  treatmentsPerformed: z.array(z.string().trim().min(1)).optional(),
+  soapSubjective: z.string().trim().min(1).max(4000).optional(),
+  soapObjective: z.string().trim().min(1).max(4000).optional(),
+  soapAssessment: z.string().trim().min(1).max(4000).optional(),
+  soapPlan: z.string().trim().min(1).max(4000).optional(),
+});
+
+export async function updateManualClinicalVisit(
+  clinicId: string,
+  input: unknown,
+) {
+  const parsed = updateSoapClinicalVisitSchema.parse(input);
+  const ctx = await requireClinicPermission(clinicId, "clinical_notes:write");
+  const canUpdateVisit = ctx.roles.some(
+    (r) => r === "owner" || r === "manager" || r === "dentist",
+  );
+  if (!canUpdateVisit) {
+    throw new AppError(
+      "FORBIDDEN",
+      "Only clinic owners, managers, or dentists can edit existing clinical visits.",
+    );
+  }
+
+  if (parsed.draftId) {
+    const cached = appliedClinicalDrafts.get(
+      `${clinicId}:update:${parsed.visitId}:${parsed.draftId}`,
+    );
+    if (cached) return cached;
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: existing, error: fetchErr } = await supabase
+    .from("clinical_visits")
+    .select("*")
+    .eq("id", parsed.visitId)
+    .eq("clinic_id", clinicId)
+    .maybeSingle();
+
+  if (fetchErr || !existing) {
+    throw new AppError("NOT_FOUND", "Clinical visit not found in this clinic.");
+  }
+
+  const currentUpdatedAt =
+    (existing.updated_at as string | undefined) ??
+    (existing.created_at as string);
+  if (parsed.baseUpdatedAt && parsed.baseUpdatedAt !== currentUpdatedAt) {
+    throw new OptimisticConflictError(
+      "Clinical visit was modified on the server while you were offline.",
+      currentUpdatedAt,
+      existing as Record<string, unknown>,
+    );
+  }
+
+  const patch: Record<string, unknown> = {};
+  if (parsed.treatmentsPerformed !== undefined) {
+    patch.treatments_performed = parsed.treatmentsPerformed;
+  }
+  if (parsed.soapSubjective !== undefined) {
+    patch.soap_subjective = parsed.soapSubjective;
+  }
+  if (parsed.soapObjective !== undefined) {
+    patch.soap_objective = parsed.soapObjective;
+  }
+  if (parsed.soapAssessment !== undefined) {
+    patch.soap_assessment = parsed.soapAssessment;
+  }
+  if (parsed.soapPlan !== undefined) {
+    patch.soap_plan = parsed.soapPlan;
+  }
+
+  let updateQuery = supabase
+    .from("clinical_visits")
+    .update(patch)
+    .eq("id", parsed.visitId)
+    .eq("clinic_id", clinicId);
+
+  if (parsed.baseUpdatedAt) {
+    updateQuery = updateQuery.eq("updated_at", currentUpdatedAt);
+  }
+
+  const { data: updated, error: updateErr } = await updateQuery
+    .select("*")
+    .maybeSingle();
+
+  if (updateErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to update clinical visit.");
+  }
+
+  if (!updated) {
+    const { data: latest } = await supabase
+      .from("clinical_visits")
+      .select("*")
+      .eq("id", parsed.visitId)
+      .eq("clinic_id", clinicId)
+      .maybeSingle();
+    throw new OptimisticConflictError(
+      "Clinical visit was modified on the server while you were offline.",
+      ((latest?.updated_at as string | undefined) ?? currentUpdatedAt),
+      (latest as Record<string, unknown>) ?? (existing as Record<string, unknown>),
+    );
+  }
+
+  if (parsed.draftId) {
+    if (appliedClinicalDrafts.size >= 500) appliedClinicalDrafts.clear();
+    appliedClinicalDrafts.set(
+      `${clinicId}:update:${parsed.visitId}:${parsed.draftId}`,
+      updated as Record<string, unknown>,
+    );
+  }
+
+  await recordClinicAuditEvent(supabase, {
+    clinicId,
+    actorUserId: ctx.user.id,
+    action: "clinical_visit.updated",
+    entityType: "clinical_visit",
+    entityId: parsed.visitId,
+    summary: "Updated manual SOAP clinical visit",
+  });
+
+  return updated;
 }

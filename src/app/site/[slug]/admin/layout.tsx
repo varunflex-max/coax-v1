@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminShell } from "@/components/layouts/AdminShell";
+import { OfflineProvider } from "@/components/offline/OfflineProvider";
+import { OfflineStatusBanner } from "@/components/offline/OfflineStatusBanner";
 import { Alert, Card } from "@/components/ui/Primitives";
 import { resolveClinicAdminPageContext } from "@/server/authorization/page-context";
 
@@ -69,13 +71,20 @@ export default async function ClinicAdminLayout({
   }
 
   return (
-    <AdminShell
-      clinic={access.clinic}
-      userClinics={access.userClinics}
-      activeRoles={access.activeRoles}
-      userEmail={access.user.email}
+    <OfflineProvider
+      userId={access.user.id}
+      clinicId={access.clinic.id}
+      clinicSlug={access.clinic.slug}
     >
-      {children}
-    </AdminShell>
+      <AdminShell
+        clinic={access.clinic}
+        userClinics={access.userClinics}
+        activeRoles={access.activeRoles}
+        userEmail={access.user.email}
+      >
+        <OfflineStatusBanner />
+        {children}
+      </AdminShell>
+    </OfflineProvider>
   );
 }

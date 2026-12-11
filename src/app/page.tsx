@@ -7,7 +7,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <AppHeader />
-      <main className="mx-auto max-w-5xl px-6 py-14">
+      <main className="animate-coax-fade-up mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
         <span className="inline-block rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800">
           COAX V1 · Dental Clinic Management SaaS
         </span>

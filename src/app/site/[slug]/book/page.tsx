@@ -39,7 +39,9 @@ export default function ClinicBookingPage() {
     searchParams.get("treatment") ?? DEMO_TREATMENTS[0]?.id ?? "";
 
   const [treatmentId, setTreatmentId] = React.useState(initialTreatment);
-  const [preferredDate, setPreferredDate] = React.useState("2026-12-04");
+  const [preferredDate, setPreferredDate] = React.useState(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [slotOrWindow, setSlotOrWindow] = React.useState(
     DEMO_AVAILABLE_SLOTS[0] ?? "",
   );
@@ -208,6 +210,8 @@ export default function ClinicBookingPage() {
       setSubmittedType(
         selectedTreatment.isInstantBookable ? "instant" : "approval",
       );
+    } catch {
+      setSubmitError("Network error while submitting booking. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -232,7 +236,7 @@ export default function ClinicBookingPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-6 px-6 py-10">
+      <main className="animate-coax-fade-up mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
             Book an Appointment
@@ -243,12 +247,20 @@ export default function ClinicBookingPage() {
         </div>
 
         {submittedType === "instant" && (
-          <Alert tone="success" title="Appointment Confirmed (Preview)">
+          <Alert
+            tone="success"
+            title={
+              liveClinicId
+                ? "Appointment Confirmed"
+                : "Appointment Confirmed (Preview)"
+            }
+          >
             Your instant booking for{" "}
             <strong>{selectedTreatment.name}</strong> on{" "}
             <strong>{preferredDate}</strong> at <strong>{slotOrWindow}</strong>{" "}
-            has been staged. In production, a Resend confirmation email is sent
-            to {email}.
+            {liveClinicId
+              ? `is confirmed. A confirmation email has been sent to ${email}.`
+              : `has been staged. In production, a Resend confirmation email is sent to ${email}.`}
           </Alert>
         )}
 
@@ -286,8 +298,18 @@ export default function ClinicBookingPage() {
               label="Treatment / Service"
               value={treatmentId}
               onChange={(e) => {
-                setTreatmentId(e.target.value);
+                const nextId = e.target.value;
+                const nextTreatment = treatments.find((t) => t.id === nextId);
+                setTreatmentId(nextId);
                 setSubmittedType(null);
+                setSubmitError(null);
+                setFieldErrors({});
+                setSelectedLiveSlot(null);
+                setSlotOrWindow(
+                  nextTreatment && !nextTreatment.isInstantBookable
+                    ? "Morning (08:30–12:00)"
+                    : DEMO_AVAILABLE_SLOTS[0] ?? "",
+                );
               }}
               options={treatments.map((t) => ({
                 value: t.id,
@@ -303,27 +325,37 @@ export default function ClinicBookingPage() {
                 id="preferredDate"
                 label="Preferred Date"
                 type="date"
+                min={new Date().toISOString().slice(0, 10)}
                 value={preferredDate}
                 onChange={(e) => setPreferredDate(e.target.value)}
                 error={fieldErrors.preferredDate}
               />
 
               {selectedTreatment.isInstantBookable ? (
-                <div className="space-y-1.5">
-                  <p className="text-sm font-medium text-slate-800">
+                <fieldset className="space-y-1.5">
+                  <legend className="text-sm font-medium text-slate-800">
                     Available Time Slots
-                  </p>
+                  </legend>
                   {liveClinicId ? (
                     slotsLoading ? (
-                      <p className="text-xs text-slate-500">
-                        Checking dentist availability…
-                      </p>
+                      <div
+                        role="status"
+                        aria-label="Checking dentist availability"
+                        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                      >
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <div
+                            key={i}
+                            className="h-11 sm:h-10 animate-pulse rounded-md bg-slate-200"
+                          />
+                        ))}
+                      </div>
                     ) : liveSlots.length === 0 ? (
                       <p className="text-xs text-amber-700">
                         No open slots on {preferredDate}. Please try another date.
                       </p>
                     ) : (
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {liveSlots.map((slot) => {
                           const isSelected =
                             selectedLiveSlot?.startsAt === slot.startsAt &&
@@ -333,11 +365,12 @@ export default function ClinicBookingPage() {
                             <button
                               key={`${slot.dentistMembershipId}-${slot.startsAt}`}
                               type="button"
+                              aria-pressed={isSelected}
                               onClick={() => {
                                 setSelectedLiveSlot(slot);
                                 setSlotOrWindow(slot.label);
                               }}
-                              className={`h-9 rounded-md border text-xs font-medium ${
+                              className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
                                 isSelected
                                   ? "border-teal-700 bg-teal-700 text-white"
                                   : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -350,13 +383,14 @@ export default function ClinicBookingPage() {
                       </div>
                     )
                   ) : (
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {DEMO_AVAILABLE_SLOTS.map((slot) => (
                         <button
                           key={slot}
                           type="button"
+                          aria-pressed={slotOrWindow === slot}
                           onClick={() => setSlotOrWindow(slot)}
-                          className={`h-9 rounded-md border text-xs font-medium ${
+                          className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
                             slotOrWindow === slot
                               ? "border-teal-700 bg-teal-700 text-white"
                               : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -367,7 +401,7 @@ export default function ClinicBookingPage() {
                       ))}
                     </div>
                   )}
-                </div>
+                </fieldset>
               ) : (
                 <Select
                   id="slotOrWindow"
@@ -421,7 +455,13 @@ export default function ClinicBookingPage() {
               placeholder="Any symptoms or scheduling preferences"
             />
 
-            <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+            <Button
+              type="submit"
+              className="w-full"
+              size="lg"
+              loading={submitting}
+              disabled={submitting || (selectedTreatment.isInstantBookable && slotsLoading)}
+            >
               {selectedTreatment.isInstantBookable
                 ? "Confirm Instant Appointment"
                 : "Submit Appointment Request"}

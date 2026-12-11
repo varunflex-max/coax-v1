@@ -81,6 +81,50 @@ export async function createRazorpayOrder(params: {
   };
 }
 
+export interface RazorpayOrderDetails {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  notes?: Record<string, string>;
+}
+
+/**
+ * Fetches an authoritative Razorpay order by ID using server-only credentials.
+ */
+export async function fetchRazorpayOrder(
+  orderId: string,
+): Promise<RazorpayOrderDetails> {
+  const env = getServerEnv();
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Razorpay USD billing credentials are not configured on the server.",
+    );
+  }
+
+  const auth = Buffer.from(
+    `${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`,
+  ).toString("base64");
+
+  const res = await fetch(
+    `https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Basic ${auth}` },
+    },
+  );
+
+  if (!res.ok) {
+    throw new AppError(
+      "UNAUTHORIZED",
+      "Unable to verify Razorpay order details.",
+    );
+  }
+
+  return (await res.json()) as RazorpayOrderDetails;
+}
+
 /**
  * Verifies Razorpay checkout payment signature (order_id|payment_id) server-side.
  * Never trusts client-supplied payment-success claims without HMAC-SHA256 verification.

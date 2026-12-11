@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
+import { getClinicAvailableSlots } from "@/modules/scheduling/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
@@ -45,7 +46,7 @@ export async function createPublicClinicBooking(
 
   const { data: clinic, error: clinicErr } = await admin
     .from("clinics")
-    .select("id, name, status")
+    .select("id, name, status, timezone")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .single();
@@ -73,8 +74,11 @@ export async function createPublicClinicBooking(
   }
 
   const startsAt = new Date(parsed.startsAt);
-  if (Number.isNaN(startsAt.getTime())) {
-    throw new AppError("VALIDATION_ERROR", "Invalid appointment start time.");
+  if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Appointment start time must be in the future.",
+    );
   }
   const endsAt = new Date(
     startsAt.getTime() + Number(treatment.duration_minutes) * 60_000,
@@ -134,13 +138,39 @@ export async function createPublicClinicBooking(
     );
   }
 
+  if (isInstant) {
+    const clinicTz = (clinic.timezone as string) || "UTC";
+    const dateYmd = new Intl.DateTimeFormat("en-CA", {
+      timeZone: clinicTz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(startsAt);
+    const available = await getClinicAvailableSlots(clinicId, {
+      treatmentId: parsed.treatmentId,
+      date: dateYmd,
+      dentistMembershipId: parsed.dentistMembershipId,
+    });
+    const slotMatch = available.slots.some(
+      (s) =>
+        s.startsAt === startsAt.toISOString() &&
+        s.dentistMembershipId === parsed.dentistMembershipId,
+    );
+    if (!slotMatch) {
+      throw new AppError(
+        "CONFLICT",
+        "Selected time slot is unavailable or outside dentist working hours.",
+      );
+    }
+  }
+
   const { data: appointment, error: apptErr } = await admin
     .from("appointments")
     .insert({
       clinic_id: clinicId,
       patient_id: patientId,
       treatment_id: treatment.id,
-      dentist_membership_id: isInstant ? parsed.dentistMembershipId : null,
+      dentist_membership_id: parsed.dentistMembershipId ?? null,
       booking_type: isInstant ? "instant" : "approval",
       starts_at: startsAt.toISOString(),
       ends_at: endsAt.toISOString(),

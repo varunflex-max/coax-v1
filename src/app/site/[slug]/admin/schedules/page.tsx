@@ -19,15 +19,29 @@ interface ScheduleRequestRow {
     | { profiles?: { full_name?: string } | { full_name?: string }[] }[];
 }
 
+interface DentistScheduleRow {
+  id: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  is_active: boolean;
+  clinic_memberships?:
+    | { profiles?: { full_name?: string } | { full_name?: string }[] }
+    | { profiles?: { full_name?: string } | { full_name?: string }[] }[];
+}
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
 export default function AdminSchedulesPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
   const canApprove = hasClinicPermission(activeRoles, "schedule:manage");
   const canRequest =
     hasClinicPermission(activeRoles, "schedule:request_leave") || canApprove;
 
+  const [schedules, setSchedules] = React.useState<DentistScheduleRow[]>([]);
   const [requests, setRequests] = React.useState<ScheduleRequestRow[]>([]);
   const [requestType, setRequestType] = React.useState<
-    "leave" | "holiday" | "schedule_change"
+    "leave" | "schedule_change"
   >("leave");
   const [startDate, setStartDate] = React.useState("");
   const [endDate, setEndDate] = React.useState("");
@@ -48,6 +62,7 @@ export default function AdminSchedulesPage() {
         setError(json.error?.message ?? "Unable to load schedule requests.");
         return;
       }
+      setSchedules(json.data.schedules ?? []);
       setRequests(json.data.requests ?? []);
     } catch {
       setError("Unable to load schedule requests.");
@@ -83,6 +98,8 @@ export default function AdminSchedulesPage() {
       }
       setReason("");
       await loadSchedules();
+    } catch {
+      setError("Network error while submitting request. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -106,6 +123,8 @@ export default function AdminSchedulesPage() {
         return;
       }
       await loadSchedules();
+    } catch {
+      setError("Network error while updating request. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -134,12 +153,11 @@ export default function AdminSchedulesPage() {
               value={requestType}
               onChange={(e) =>
                 setRequestType(
-                  e.target.value as "leave" | "holiday" | "schedule_change",
+                  e.target.value as "leave" | "schedule_change",
                 )
               }
               options={[
                 { value: "leave", label: "Leave" },
-                { value: "holiday", label: "Holiday" },
                 { value: "schedule_change", label: "Schedule Change" },
               ]}
             />
@@ -174,6 +192,48 @@ export default function AdminSchedulesPage() {
           </form>
         </Card>
       )}
+
+      <Card title="Dentist Weekly Schedules">
+        {loading ? (
+          <p className="text-sm text-slate-500">Loading dentist schedules…</p>
+        ) : schedules.length === 0 ? (
+          <EmptyState
+            title="No weekly schedules configured"
+            description="Dentist working hours will appear here once configured."
+          />
+        ) : (
+          <div className="divide-y divide-slate-200">
+            {schedules.map((s) => {
+              const m = Array.isArray(s.clinic_memberships)
+                ? s.clinic_memberships[0]
+                : s.clinic_memberships;
+              const p = m?.profiles
+                ? Array.isArray(m.profiles)
+                  ? m.profiles[0]
+                  : m.profiles
+                : undefined;
+              return (
+                <div
+                  key={s.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                >
+                  <div>
+                    <span className="font-medium text-slate-900">
+                      {p?.full_name ?? "Dentist"}
+                    </span>{" "}
+                    · {DAY_NAMES[s.day_of_week] ?? `Day ${s.day_of_week}`} (
+                    {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)})
+                  </div>
+                  <StatusBadge
+                    label={s.is_active ? "Active" : "Inactive"}
+                    tone={s.is_active ? "success" : "neutral"}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       <Card title="Leave & Schedule Change Requests">
         {loading ? (

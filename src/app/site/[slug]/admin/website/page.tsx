@@ -25,6 +25,8 @@ export default function AdminWebsitePage() {
   const [heroSubtitle, setHeroSubtitle] = React.useState("");
   const [aboutText, setAboutText] = React.useState("");
   const [primaryColor, setPrimaryColor] = React.useState("#0F766E");
+  const [fontFamily, setFontFamily] = React.useState("Inter");
+  const [openingHours, setOpeningHours] = React.useState("");
   const [treatments, setTreatments] = React.useState<TreatmentRow[]>([]);
   const [newTrName, setNewTrName] = React.useState("");
   const [newTrDuration, setNewTrDuration] = React.useState("30");
@@ -56,6 +58,8 @@ export default function AdminWebsitePage() {
         setHeroSubtitle(cfg.hero_subtitle ?? "");
         setAboutText(cfg.about_text ?? "");
         setPrimaryColor(cfg.primary_color ?? "#0F766E");
+        setFontFamily(cfg.font_family ?? "Inter");
+        setOpeningHours(cfg.opening_hours ?? "");
       }
       setTreatments(json.data.treatments ?? []);
     } catch {
@@ -92,6 +96,8 @@ export default function AdminWebsitePage() {
           heroSubtitle,
           aboutText,
           primaryColor,
+          fontFamily,
+          openingHours,
         }),
       });
       const json = await res.json();
@@ -100,6 +106,8 @@ export default function AdminWebsitePage() {
         return;
       }
       setSavedMsg(`Website settings published to ${clinic.slug}.coax.com.`);
+    } catch {
+      setError("Network error while saving website settings. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -129,6 +137,8 @@ export default function AdminWebsitePage() {
       setNewTrName("");
       setSavedMsg("Treatment added to clinic catalogue.");
       await loadWebsite();
+    } catch {
+      setError("Network error while adding treatment. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -157,6 +167,8 @@ export default function AdminWebsitePage() {
         return;
       }
       await loadWebsite();
+    } catch {
+      setError("Network error while updating treatment. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -209,6 +221,20 @@ export default function AdminWebsitePage() {
                 value={primaryColor}
                 onChange={(e) => setPrimaryColor(e.target.value)}
               />
+              <Input
+                id="font-family"
+                label="Font Family"
+                value={fontFamily}
+                onChange={(e) => setFontFamily(e.target.value)}
+                placeholder="Inter, Plus Jakarta Sans, Georgia"
+              />
+              <Input
+                id="opening-hours"
+                label="Opening Hours"
+                value={openingHours}
+                onChange={(e) => setOpeningHours(e.target.value)}
+                placeholder="Mon–Fri 8:30 AM – 5:30 PM"
+              />
               <Button type="submit" disabled={busy}>
                 {busy ? "Publishing…" : "Publish Website Changes"}
               </Button>
@@ -231,6 +257,8 @@ export default function AdminWebsitePage() {
                     id="new-tr-duration"
                     label="Duration (minutes)"
                     type="number"
+                    min={5}
+                    max={480}
                     required
                     value={newTrDuration}
                     onChange={(e) => setNewTrDuration(e.target.value)}

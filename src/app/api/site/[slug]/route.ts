@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clinicSlugSchema } from "@/lib/validation/common";
 import { getPublicClinicWebsite } from "@/modules/website/service";
 import { toErrorResponse } from "@/server/errors/app-error";
 
@@ -8,7 +9,8 @@ export async function GET(
 ) {
   try {
     const { slug } = await context.params;
-    const data = await getPublicClinicWebsite(slug);
+    const validSlug = clinicSlugSchema.parse(slug);
+    const data = await getPublicClinicWebsite(validSlug);
     return NextResponse.json(
       { ok: true, data },
       {

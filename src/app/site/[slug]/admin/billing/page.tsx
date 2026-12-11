@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { SubscriptionOptions } from "@/components/billing/SubscriptionOptions";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
-import { SUBSCRIPTION_PLANS } from "@/modules/contracts";
 
 interface LiveSubState {
   plan_type: string;
@@ -21,6 +21,93 @@ export default function AdminBillingPage() {
   );
   const [sub, setSub] = React.useState<LiveSubState | null>(null);
   const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [checkoutInfo, setCheckoutInfo] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  async function handleStartTrial() {
+    setError(null);
+    setCheckoutInfo(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start_trial" }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to activate 7-day trial.");
+        return;
+      }
+      setSub(json.data);
+      setCheckoutInfo("7-day free trial activated on your account.");
+    } catch {
+      setError("Unable to activate 7-day trial.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStartPaidCheckout(
+    planType: "monthly" | "six_month",
+    clinicLimit: number,
+  ) {
+    setError(null);
+    setCheckoutInfo(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_checkout",
+          planType,
+          clinicLimit,
+        }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to initiate checkout.");
+        return;
+      }
+      setCheckoutInfo(
+        `USD order ${json.data.orderId} created for ${clinicLimit} clinic(s) ($${json.data.amountUsd} USD). Complete payment to activate.`,
+      );
+    } catch {
+      setError("Unable to initiate checkout.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUpgradeClinicSize(requestedClinicLimit: number) {
+    setError(null);
+    setCheckoutInfo(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "upgrade_tier",
+          requestedClinicLimit,
+        }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to initiate tier upgrade.");
+        return;
+      }
+      setCheckoutInfo(
+        `Upgrade order ${json.data.orderId} created for ${requestedClinicLimit} clinics ($${json.data.differenceUsd} USD difference).`,
+      );
+    } catch {
+      setError("Unable to initiate tier upgrade.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   React.useEffect(() => {
     if (!canManageBilling) {
@@ -30,18 +117,22 @@ export default function AdminBillingPage() {
     fetch("/api/onboarding/owner", { cache: "no-store" })
       .then((res) => res.json())
       .then((json) => {
-        if (json?.ok && json.data?.subscription) {
+        if (!json?.ok) {
+          setError(json?.error?.message ?? "Unable to load billing status.");
+          return;
+        }
+        if (json.data?.subscription) {
           setSub(json.data.subscription);
         }
       })
+      .catch(() => setError("Unable to load billing status."))
       .finally(() => setLoading(false));
   }, [canManageBilling]);
 
   if (!canManageBilling) {
     return (
       <Alert tone="danger" title="Access Denied">
-        Only the Clinic Owner can view or manage Razorpay subscriptions and
-        billing.
+        Only the Clinic Owner can view or manage subscriptions and billing.
       </Alert>
     );
   }
@@ -53,10 +144,13 @@ export default function AdminBillingPage() {
           Subscription &amp; Billing (USD)
         </h1>
         <p className="text-sm text-slate-600">
-          Managed via Razorpay. Pricing is strictly based on registered clinic
-          count (max 5 clinics).
+          Choose between the 7-day free trial or a paid subscription sized for
+          your clinic count (1–5 clinics).
         </p>
       </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
+      {checkoutInfo && <Alert tone="info">{checkoutInfo}</Alert>}
 
       <Card
         title="Current Subscription"
@@ -64,41 +158,28 @@ export default function AdminBillingPage() {
           sub ? (
             <StatusBadge
               label={`${sub.status} · ${sub.clinic_limit} Clinic${sub.clinic_limit > 1 ? "s" : ""}`}
-              tone={sub.status === "active" || sub.status === "trialing" ? "success" : "warning"}
+              tone={
+                sub.status === "active" || sub.status === "trialing"
+                  ? "success"
+                  : "warning"
+              }
             />
           ) : undefined
         }
       >
         {loading ? (
           <p className="text-sm text-slate-500">Loading subscription…</p>
-        ) : sub ? (
-          <p className="text-sm text-slate-700">
-            Plan: <strong className="uppercase">{sub.plan_type}</strong> (limit:{" "}
-            {sub.clinic_limit} clinic{sub.clinic_limit > 1 ? "s" : ""}).
-            {sub.trial_ends_at
-              ? ` Trial ends ${new Date(sub.trial_ends_at).toLocaleDateString()}.`
-              : ""}
-          </p>
         ) : (
-          <p className="text-sm text-slate-600">
-            No active subscription found for this account.
-          </p>
+          <SubscriptionOptions
+            subscription={sub}
+            canAct={true}
+            busy={busy}
+            onStartTrial={handleStartTrial}
+            onStartPaidCheckout={handleStartPaidCheckout}
+            onUpgradeClinicSize={handleUpgradeClinicSize}
+          />
         )}
       </Card>
-
-      <div className="grid gap-4 md:grid-cols-3">
-        {SUBSCRIPTION_PLANS.map((plan) => (
-          <Card
-            key={plan.id}
-            title={plan.label}
-            description={plan.durationLabel}
-          >
-            <p className="text-sm font-medium text-slate-900">
-              {plan.priceSummary}
-            </p>
-          </Card>
-        ))}
-      </div>
     </div>
   );
 }

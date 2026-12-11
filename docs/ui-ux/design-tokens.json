@@ -1,0 +1,93 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "project": "COAX V1",
+  "color": {
+    "brand": {
+      "primary": "#0F766E",
+      "primaryHover": "#115E59",
+      "primaryTint": "#F0FDFA",
+      "secondary": "#0369A1"
+    },
+    "neutral": {
+      "bg": "#F8FAFC",
+      "surface": "#FFFFFF",
+      "border": "#E2E8F0",
+      "borderInput": "#CBD5E1",
+      "textPrimary": "#0F172A",
+      "textSecondary": "#475569",
+      "textMuted": "#64748B",
+      "disabledBg": "#F1F5F9"
+    },
+    "semantic": {
+      "successFg": "#047857",
+      "successBg": "#ECFDF5",
+      "successBorder": "#A7F3D0",
+      "warningFg": "#B45309",
+      "warningBg": "#FFFBEB",
+      "warningBorder": "#FDE68A",
+      "dangerFg": "#BE123C",
+      "dangerBg": "#FFF1F2",
+      "dangerBorder": "#FECDD3",
+      "infoFg": "#0369A1",
+      "infoBg": "#F0F9FF",
+      "infoBorder": "#BAE6FD"
+    }
+  },
+  "typography": {
+    "fontFamily": {
+      "sans": "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif",
+      "publicOptions": ["Inter", "Plus Jakarta Sans", "DM Sans", "Lora"]
+    },
+    "scale": {
+      "hero": { "fontSize": "40px", "lineHeight": "48px", "fontWeight": 700, "letterSpacing": "-0.025em" },
+      "h1": { "fontSize": "24px", "lineHeight": "32px", "fontWeight": 700, "letterSpacing": "-0.02em" },
+      "h2": { "fontSize": "18px", "lineHeight": "28px", "fontWeight": 600, "letterSpacing": "-0.01em" },
+      "h3": { "fontSize": "14px", "lineHeight": "20px", "fontWeight": 600, "letterSpacing": "0em" },
+      "body": { "fontSize": "14px", "lineHeight": "20px", "fontWeight": 400, "letterSpacing": "0em" },
+      "label": { "fontSize": "13px", "lineHeight": "18px", "fontWeight": 500, "letterSpacing": "0em" },
+      "caption": { "fontSize": "12px", "lineHeight": "16px", "fontWeight": 400, "letterSpacing": "0em" }
+    }
+  },
+  "spacing": {
+    "1": "4px",
+    "2": "8px",
+    "3": "12px",
+    "4": "16px",
+    "5": "20px",
+    "6": "24px",
+    "8": "32px",
+    "12": "48px",
+    "16": "64px"
+  },
+  "layout": {
+    "adminMaxWidth": "1280px",
+    "publicMaxWidth": "1152px",
+    "sidebarWidth": "240px",
+    "headerHeight": "64px",
+    "breakpoints": {
+      "mobile": "0px",
+      "tablet": "768px",
+      "desktop": "1024px",
+      "largeDesktop": "1280px"
+    }
+  },
+  "radius": {
+    "sm": "6px",
+    "md": "8px",
+    "lg": "12px",
+    "full": "9999px"
+  },
+  "shadow": {
+    "card": "0 1px 2px rgba(15, 23, 42, 0.05)",
+    "popover": "0 4px 12px rgba(15, 23, 42, 0.08)",
+    "modal": "0 12px 28px -4px rgba(15, 23, 42, 0.12)"
+  },
+  "motion": {
+    "durationFast": "150ms",
+    "durationBase": "220ms",
+    "durationPanel": "280ms",
+    "staggerStep": "40ms",
+    "easingOut": "cubic-bezier(0.2, 0, 0, 1)",
+    "easingExpo": "cubic-bezier(0.16, 1, 0.3, 1)"
+  }
+}

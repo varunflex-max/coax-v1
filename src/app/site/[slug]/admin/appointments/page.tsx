@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
+import { useOfflineContext } from "@/components/offline/OfflineProvider";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
@@ -27,6 +28,8 @@ interface DentistOption {
 
 export default function AdminAppointmentsPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
+  const { networkStatus, saveScheduleSnapshot, getScheduleSnapshot } =
+    useOfflineContext();
   const canWrite = hasClinicPermission(activeRoles, "appointments:write");
 
   const [appointments, setAppointments] = React.useState<AppointmentRow[]>([]);
@@ -35,11 +38,15 @@ export default function AdminAppointmentsPage() {
   const [assignDentist, setAssignDentist] = React.useState<Record<string, string>>({});
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [cachedNotice, setCachedNotice] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+
+  const todayYmd = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const loadAppointments = React.useCallback(async () => {
     setLoading(true);
     setError(null);
+    setCachedNotice(null);
     try {
       const res = await fetch(`/api/clinics/${clinic.id}/appointments`, {
         cache: "no-store",
@@ -49,14 +56,59 @@ export default function AdminAppointmentsPage() {
         setError(json.error?.message ?? "Unable to load appointments.");
         return;
       }
-      setAppointments(json.data.appointments ?? []);
+      const rows = (json.data.appointments ?? []) as AppointmentRow[];
+      setAppointments(rows);
       setDentists(json.data.dentists ?? []);
+
+      const snapshotItems = rows.map((a) => {
+        const patient = Array.isArray(a.patients) ? a.patients[0] : a.patients;
+        const treatment = Array.isArray(a.treatments)
+          ? a.treatments[0]
+          : a.treatments;
+        const membership = Array.isArray(a.clinic_memberships)
+          ? a.clinic_memberships[0]
+          : a.clinic_memberships;
+        const dentistProfile = membership?.profiles
+          ? Array.isArray(membership.profiles)
+            ? membership.profiles[0]
+            : membership.profiles
+          : undefined;
+        return {
+          id: a.id,
+          starts_at: a.starts_at,
+          status: a.status,
+          booking_type: a.booking_type,
+          patientName: patient?.full_name ?? "Patient",
+          dentistName: dentistProfile?.full_name ?? "Unassigned",
+          treatmentName: treatment?.name ?? "Treatment",
+        };
+      });
+      await saveScheduleSnapshot(todayYmd, snapshotItems);
     } catch {
-      setError("Unable to load appointments.");
+      const cached = await getScheduleSnapshot(todayYmd);
+      if (cached) {
+        setAppointments(
+          cached.appointments.map((item) => ({
+            id: item.id,
+            booking_type: item.booking_type ?? "instant",
+            starts_at: item.starts_at,
+            status: item.status,
+            dentist_membership_id: null,
+            patients: { full_name: item.patientName },
+            treatments: { name: item.treatmentName },
+            clinic_memberships: { profiles: { full_name: item.dentistName } },
+          })),
+        );
+        setCachedNotice(
+          `Showing cached schedule snapshot from ${new Date(cached.lastSyncedAt).toLocaleString()}. Appointment status changes are unavailable while offline.`,
+        );
+      } else {
+        setError("Unable to load appointments while offline (no cached snapshot).");
+      }
     } finally {
       setLoading(false);
     }
-  }, [clinic.id]);
+  }, [clinic.id, todayYmd, saveScheduleSnapshot, getScheduleSnapshot]);
 
   React.useEffect(() => {
     void loadAppointments();
@@ -70,6 +122,10 @@ export default function AdminAppointmentsPage() {
     appointmentId: string,
     status: "confirmed" | "checked_in" | "completed" | "cancelled",
   ) {
+    if (networkStatus === "offline") {
+      setError("Appointment status changes are unavailable while offline.");
+      return;
+    }
     setError(null);
     setBusyId(appointmentId);
     try {
@@ -92,6 +148,8 @@ export default function AdminAppointmentsPage() {
         return;
       }
       await loadAppointments();
+    } catch {
+      setError("Network error while updating appointment. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -127,6 +185,7 @@ export default function AdminAppointmentsPage() {
         </div>
       </div>
 
+      {cachedNotice && <Alert tone="warning">{cachedNotice}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
 
       <Card title="Clinic Appointments">
@@ -191,7 +250,7 @@ export default function AdminAppointmentsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       {appt.status === "requested" && dentists.length > 0 && (
                         <select
-                          aria-label="Assign dentist"
+                          aria-label={`Assign dentist for ${patient?.full_name ?? "patient"}`}
                           value={assignDentist[appt.id] ?? dentists[0]!.id}
                           onChange={(e) =>
                             setAssignDentist((prev) => ({
@@ -216,7 +275,7 @@ export default function AdminAppointmentsPage() {
                       {appt.status === "requested" && (
                         <Button
                           size="sm"
-                          disabled={busyId === appt.id}
+                          disabled={busyId === appt.id || networkStatus === "offline"}
                           onClick={() => updateStatus(appt.id, "confirmed")}
                         >
                           Confirm
@@ -226,7 +285,7 @@ export default function AdminAppointmentsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={busyId === appt.id}
+                          disabled={busyId === appt.id || networkStatus === "offline"}
                           onClick={() => updateStatus(appt.id, "checked_in")}
                         >
                           Check In
@@ -235,7 +294,7 @@ export default function AdminAppointmentsPage() {
                       {appt.status === "checked_in" && (
                         <Button
                           size="sm"
-                          disabled={busyId === appt.id}
+                          disabled={busyId === appt.id || networkStatus === "offline"}
                           onClick={() => updateStatus(appt.id, "completed")}
                         >
                           Complete
@@ -246,7 +305,7 @@ export default function AdminAppointmentsPage() {
                           <Button
                             size="sm"
                             variant="danger"
-                            disabled={busyId === appt.id}
+                            disabled={busyId === appt.id || networkStatus === "offline"}
                             onClick={() => updateStatus(appt.id, "cancelled")}
                           >
                             Cancel

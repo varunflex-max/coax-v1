@@ -3,13 +3,81 @@
 :root {
   --coax-primary: #0f766e;
   --coax-primary-hover: #115e59;
+  --coax-primary-tint: #f0fdfa;
+  --coax-secondary: #0369a1;
   --coax-bg: #f8fafc;
   --coax-surface: #ffffff;
   --coax-border: #e2e8f0;
+  --coax-border-input: #cbd5e1;
   --clinic-primary: #0f766e;
+
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-panel: 280ms;
+  --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 body {
   background-color: var(--coax-bg);
   color: #0f172a;
+}
+
+@keyframes coaxFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes coaxScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes coaxSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-coax-fade-up {
+  animation: coaxFadeUp var(--motion-base) var(--motion-ease-expo) both;
+}
+
+.animate-coax-scale-in {
+  animation: coaxScaleIn var(--motion-base) var(--motion-ease-expo) both;
+}
+
+.animate-coax-slide-in-left {
+  animation: coaxSlideInLeft var(--motion-panel) var(--motion-ease-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-coax-fade-up,
+  .animate-coax-scale-in,
+  .animate-coax-slide-in-left {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

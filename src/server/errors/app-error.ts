@@ -70,6 +70,19 @@ export function toErrorResponse(
   err: unknown,
   context?: { endpoint?: string; method?: string; requestId?: string },
 ) {
+  if (err instanceof SyntaxError) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Invalid JSON request body.",
+        },
+      },
+      { status: 400 },
+    );
+  }
+
   if (err instanceof ZodError) {
     return NextResponse.json(
       {
