@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import type { ActionErrorCode, ActionResult } from "@/lib/validation/common";
+import type { ActionErrorCode } from "@/lib/validation/common";
 import { logApiEvent } from "@/server/logging/api-logger";
 
-export type AppErrorCode = ActionErrorCode | "RATE_LIMITED";
+export type AppErrorCode = ActionErrorCode;
 
 const HTTP_STATUS_MAP: Record<AppErrorCode, number> = {
   VALIDATION_ERROR: 400,
@@ -34,36 +34,20 @@ export class AppError extends Error {
   }
 }
 
-export function toActionError<T>(err: unknown): ActionResult<T> {
-  if (err instanceof ZodError) {
-    return {
-      ok: false,
-      error: {
-        code: "VALIDATION_ERROR",
-        message: "Please check the highlighted fields.",
-        fieldErrors: err.flatten().fieldErrors as Record<string, string[]>,
-      },
-    };
-  }
+export class OptimisticConflictError extends Error {
+  readonly serverUpdatedAt: string;
+  readonly serverRecord: Record<string, unknown>;
 
-  if (err instanceof AppError) {
-    return {
-      ok: false,
-      error: {
-        code: err.code === "RATE_LIMITED" ? "FORBIDDEN" : err.code,
-        message: err.message,
-        fieldErrors: err.fieldErrors,
-      },
-    };
+  constructor(
+    message: string,
+    serverUpdatedAt: string,
+    serverRecord: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = "OptimisticConflictError";
+    this.serverUpdatedAt = serverUpdatedAt;
+    this.serverRecord = serverRecord;
   }
-
-  return {
-    ok: false,
-    error: {
-      code: "INTERNAL_ERROR",
-      message: "An unexpected server error occurred.",
-    },
-  };
 }
 
 export function toErrorResponse(
@@ -94,6 +78,21 @@ export function toErrorResponse(
         },
       },
       { status: 400 },
+    );
+  }
+
+  if (err instanceof OptimisticConflictError) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "CONFLICT",
+          message: err.message,
+          serverUpdatedAt: err.serverUpdatedAt,
+          serverRecord: err.serverRecord,
+        },
+      },
+      { status: 409 },
     );
   }
 

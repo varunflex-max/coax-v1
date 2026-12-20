@@ -24,7 +24,7 @@ export default async function PlatformAdminPage() {
             console. Signed in as <strong>{user.email}</strong>.
           </Alert>
           <div className="mt-4 text-sm">
-            <Link href="/" className="font-medium text-teal-700 hover:underline">
+            <Link href="/" className="font-medium text-coax-primary hover:underline">
               ← Back to COAX Home
             </Link>
           </div>
@@ -40,6 +40,9 @@ export default async function PlatformAdminPage() {
       name: string;
       slug: string;
       status: "active" | "locked" | "suspended";
+      verification_status?: "unverified" | "pending" | "verified" | "rejected";
+      legal_business_name?: string | null;
+      registration_number?: string | null;
       profiles?: { email?: string } | { email?: string }[];
       subscriptions?:
         | { plan_type?: string; clinic_limit?: number }
@@ -58,6 +61,9 @@ export default async function PlatformAdminPage() {
           ? `${sub.plan_type} (${sub.clinic_limit ?? 1} clinic)`
           : "trial",
         status: c.status,
+        verificationStatus: c.verification_status ?? "unverified",
+        legalBusinessName: c.legal_business_name ?? null,
+        registrationNumber: c.registration_number ?? null,
       };
     },
   );

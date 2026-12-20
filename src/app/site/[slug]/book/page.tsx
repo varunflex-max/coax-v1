@@ -7,15 +7,26 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
 import { bookingRequestSchema } from "@/modules/contracts";
-import { DEMO_AVAILABLE_SLOTS, DEMO_TREATMENTS } from "@/modules/fixtures";
+import { clinicLocalToUtcIso } from "@/lib/time/clinic-time";
 
 export default function ClinicBookingPage() {
   const params = useParams<{ slug: string }>();
   const searchParams = useSearchParams();
-  const slug = params.slug ?? "brightsmile";
+  const slug = params.slug ?? "";
 
   const [liveClinicId, setLiveClinicId] = React.useState<string | null>(null);
-  const [treatments, setTreatments] = React.useState(DEMO_TREATMENTS);
+  const [liveClinicTimezone, setLiveClinicTimezone] = React.useState<
+    string | null
+  >(null);
+  const [treatments, setTreatments] = React.useState<Array<{
+    id: string;
+    name: string;
+    description: string;
+    durationMinutes: number;
+    isInstantBookable: boolean;
+    displayPriceUsd?: number;
+    isActive: boolean;
+  }>>([]);
   const [liveDentists, setLiveDentists] = React.useState<{ id: string }[]>([]);
   const [liveSlots, setLiveSlots] = React.useState<
     {
@@ -35,16 +46,13 @@ export default function ClinicBookingPage() {
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const initialTreatment =
-    searchParams.get("treatment") ?? DEMO_TREATMENTS[0]?.id ?? "";
+  const initialTreatment = searchParams.get("treatment") ?? "";
 
   const [treatmentId, setTreatmentId] = React.useState(initialTreatment);
   const [preferredDate, setPreferredDate] = React.useState(() =>
     new Date().toISOString().slice(0, 10),
   );
-  const [slotOrWindow, setSlotOrWindow] = React.useState(
-    DEMO_AVAILABLE_SLOTS[0] ?? "",
-  );
+  const [slotOrWindow, setSlotOrWindow] = React.useState("");
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
@@ -57,11 +65,13 @@ export default function ClinicBookingPage() {
   >(null);
 
   React.useEffect(() => {
+    if (!slug) return;
     fetch(`/api/site/${encodeURIComponent(slug)}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (json?.ok && json.data?.clinic?.id && !json.data?.unavailable) {
           setLiveClinicId(json.data.clinic.id);
+          setLiveClinicTimezone(json.data.clinic.timezone ?? null);
           if (Array.isArray(json.data.treatments) && json.data.treatments.length > 0) {
             const mapped = json.data.treatments.map(
               (t: {
@@ -94,15 +104,15 @@ export default function ClinicBookingPage() {
         }
       })
       .catch(() => {
-        // Keep demo preview fallback
+        // No fallback - live data only
       });
   }, [slug]);
 
   const selectedTreatment =
-    treatments.find((t) => t.id === treatmentId) ?? treatments[0]!;
+    treatments.find((t) => t.id === treatmentId) ?? treatments[0];
 
   React.useEffect(() => {
-    if (!liveClinicId || !preferredDate || !treatmentId || !selectedTreatment.isInstantBookable) {
+    if (!liveClinicId || !preferredDate || !treatmentId || !selectedTreatment?.isInstantBookable) {
       setLiveSlots([]);
       setSelectedLiveSlot(null);
       return;
@@ -130,12 +140,17 @@ export default function ClinicBookingPage() {
         setSelectedLiveSlot(null);
       })
       .finally(() => setSlotsLoading(false));
-  }, [liveClinicId, preferredDate, treatmentId, selectedTreatment.isInstantBookable]);
+  }, [liveClinicId, preferredDate, treatmentId, selectedTreatment?.isInstantBookable]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setFieldErrors({});
     setSubmitError(null);
+
+    if (!selectedTreatment) {
+      setSubmitError("Please select a treatment.");
+      return;
+    }
 
     const parsed = bookingRequestSchema.safeParse({
       treatmentId,
@@ -162,8 +177,8 @@ export default function ClinicBookingPage() {
     }
 
     if (!liveClinicId) {
-      setSubmittedType(
-        selectedTreatment.isInstantBookable ? "instant" : "approval",
+      setSubmitError(
+        "Booking is unavailable because this clinic's live data could not be loaded. Please refresh the page and try again.",
       );
       return;
     }
@@ -183,8 +198,14 @@ export default function ClinicBookingPage() {
         startsAtIso = selectedLiveSlot.startsAt;
         assignedDentistId = selectedLiveSlot.dentistMembershipId;
       } else {
-        const hour = slotOrWindow.includes("Afternoon") ? "13:00:00" : "09:00:00";
-        startsAtIso = new Date(`${preferredDate}T${hour}Z`).toISOString();
+        // Anchor approval requests to clinic-local morning/afternoon so staff
+        // see the intended wall-clock time, not a UTC-shifted one.
+        const hourMinutes = slotOrWindow.includes("Afternoon") ? 13 * 60 : 9 * 60;
+        startsAtIso = clinicLocalToUtcIso(
+          preferredDate,
+          hourMinutes,
+          liveClinicTimezone,
+        );
       }
 
       const res = await fetch(`/api/clinics/${liveClinicId}/bookings`, {
@@ -217,19 +238,30 @@ export default function ClinicBookingPage() {
     }
   }
 
+  if (!slug) {
+    return (
+      <div className="min-h-screen bg-coax-bg flex items-center justify-center">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-coax-text">Invalid Clinic</h1>
+          <p className="mt-2 text-coax-muted">Please visit a valid clinic website.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-coax-bg">
+      <header className="border-b border-coax-border bg-coax-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
           <Link
             href={`/site/${slug}`}
-            className="text-sm font-medium text-teal-700 hover:underline"
+            className="text-sm font-medium text-coax-primary hover:underline"
           >
             ← Back to {slug}.coax.com
           </Link>
           <Link
             href={`/site/${slug}/patient`}
-            className="text-sm text-slate-600 hover:text-teal-700"
+            className="text-sm text-coax-muted hover:text-coax-primary-hover"
           >
             Patient Portal
           </Link>
@@ -238,10 +270,10 @@ export default function ClinicBookingPage() {
 
       <main className="animate-coax-fade-up mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-coax-text">
             Book an Appointment
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-coax-muted">
             Guest booking is supported — no account required.
           </p>
         </div>
@@ -256,17 +288,17 @@ export default function ClinicBookingPage() {
             }
           >
             Your instant booking for{" "}
-            <strong>{selectedTreatment.name}</strong> on{" "}
+            <strong>{selectedTreatment?.name ?? "selected treatment"}</strong> on{" "}
             <strong>{preferredDate}</strong> at <strong>{slotOrWindow}</strong>{" "}
             {liveClinicId
               ? `is confirmed. A confirmation email has been sent to ${email}.`
-              : `has been staged. In production, a Resend confirmation email is sent to ${email}.`}
+              : `has been staged. In production, a confirmation email is sent to ${email}.`}
           </Alert>
         )}
 
         {submittedType === "approval" && (
           <Alert tone="warning" title="Appointment Request Submitted">
-            Your request for <strong>{selectedTreatment.name}</strong> on{" "}
+            Your request for <strong>{selectedTreatment?.name ?? "selected treatment"}</strong> on{" "}
             <strong>{preferredDate}</strong> has been received with status{" "}
             <strong>Requested</strong>. Clinic staff will review and confirm
             your dentist and exact time via email.
@@ -284,11 +316,11 @@ export default function ClinicBookingPage() {
           actions={
             <StatusBadge
               label={
-                selectedTreatment.isInstantBookable
+                selectedTreatment?.isInstantBookable
                   ? "Instant Booking"
                   : "Approval-Based"
               }
-              tone={selectedTreatment.isInstantBookable ? "info" : "warning"}
+              tone={selectedTreatment?.isInstantBookable ? "info" : "warning"}
             />
           }
         >
@@ -308,7 +340,7 @@ export default function ClinicBookingPage() {
                 setSlotOrWindow(
                   nextTreatment && !nextTreatment.isInstantBookable
                     ? "Morning (08:30–12:00)"
-                    : DEMO_AVAILABLE_SLOTS[0] ?? "",
+                    : "",
                 );
               }}
               options={treatments.map((t) => ({
@@ -331,9 +363,9 @@ export default function ClinicBookingPage() {
                 error={fieldErrors.preferredDate}
               />
 
-              {selectedTreatment.isInstantBookable ? (
+              {selectedTreatment?.isInstantBookable ? (
                 <fieldset className="space-y-1.5">
-                  <legend className="text-sm font-medium text-slate-800">
+                  <legend className="text-sm font-medium text-coax-text">
                     Available Time Slots
                   </legend>
                   {liveClinicId ? (
@@ -346,7 +378,7 @@ export default function ClinicBookingPage() {
                         {[0, 1, 2, 3, 4, 5].map((i) => (
                           <div
                             key={i}
-                            className="h-11 sm:h-10 animate-pulse rounded-md bg-slate-200"
+                            className="h-11 sm:h-10 animate-pulse rounded-md bg-coax-border"
                           />
                         ))}
                       </div>
@@ -370,10 +402,10 @@ export default function ClinicBookingPage() {
                                 setSelectedLiveSlot(slot);
                                 setSlotOrWindow(slot.label);
                               }}
-                              className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
+                              className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
                                 isSelected
-                                  ? "border-teal-700 bg-teal-700 text-white"
-                                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                                  ? "border-coax-primary bg-coax-primary text-white"
+                                  : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
                               }`}
                             >
                               {slot.label}
@@ -383,23 +415,9 @@ export default function ClinicBookingPage() {
                       </div>
                     )
                   ) : (
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {DEMO_AVAILABLE_SLOTS.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          aria-pressed={slotOrWindow === slot}
-                          onClick={() => setSlotOrWindow(slot)}
-                          className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] ${
-                            slotOrWindow === slot
-                              ? "border-teal-700 bg-teal-700 text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      ))}
-                    </div>
+                    <p className="text-xs text-coax-subtle">
+                      Loading available slots...
+                    </p>
                   )}
                 </fieldset>
               ) : (
@@ -460,9 +478,9 @@ export default function ClinicBookingPage() {
               className="w-full"
               size="lg"
               loading={submitting}
-              disabled={submitting || (selectedTreatment.isInstantBookable && slotsLoading)}
+              disabled={submitting || (selectedTreatment?.isInstantBookable && slotsLoading)}
             >
-              {selectedTreatment.isInstantBookable
+              {selectedTreatment?.isInstantBookable
                 ? "Confirm Instant Appointment"
                 : "Submit Appointment Request"}
             </Button>

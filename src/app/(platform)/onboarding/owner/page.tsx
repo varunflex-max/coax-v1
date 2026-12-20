@@ -4,6 +4,11 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SubscriptionOptions } from "@/components/billing/SubscriptionOptions";
+import {
+  startPaidSubscriptionFlow,
+  upgradeClinicTierFlow,
+} from "@/components/billing/checkout-flow";
+import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheckbox";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormControls";
@@ -12,7 +17,6 @@ import { sanitizeAuthRedirectPath } from "@/lib/auth/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { clinicSlugSchema } from "@/lib/validation/common";
 import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
-import { DEMO_CLINICS } from "@/modules/fixtures";
 
 type AuthMode = "register" | "login" | "reset";
 
@@ -38,9 +42,14 @@ export default function OwnerOnboardingPage() {
   const [authMode, setAuthMode] = React.useState<AuthMode>("register");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [authUser, setAuthUser] = React.useState<{ id: string; email: string } | null>(null);
+  const [authUser, setAuthUser] = React.useState<{
+    id: string;
+    email: string;
+    emailConfirmed?: boolean;
+  } | null>(null);
+  const [termsAccepted, setTermsAccepted] = React.useState(false);
   const [subscription, setSubscription] = React.useState<OwnerSubscription | null>(null);
-  const [clinics, setClinics] = React.useState<OwnerClinicRow[]>(DEMO_CLINICS);
+  const [clinics, setClinics] = React.useState<OwnerClinicRow[]>([]);
   const [clinicName, setClinicName] = React.useState("");
   const [slug, setSlug] = React.useState("");
   const [timezone, setTimezone] = React.useState("America/New_York");
@@ -60,7 +69,7 @@ export default function OwnerOnboardingPage() {
         setClinics(json.data.clinics ?? []);
       }
     } catch {
-      // Keep preview fallback if API is unreachable
+      // Leave clinic list empty; never present synthetic clinics as real.
     }
   }, []);
 
@@ -83,6 +92,13 @@ export default function OwnerOnboardingPage() {
     try {
       const supabase = createSupabaseBrowserClient();
       if (authMode === "register") {
+        // Match the advertised policy (and the staff onboarding flow). The
+        // authoritative minimum is still Supabase Auth's configured password
+        // policy; this check keeps the two onboarding flows consistent.
+        if (password.length < 8) {
+          setAuthError("Password must be at least 8 characters.");
+          return;
+        }
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email,
           password,
@@ -123,7 +139,7 @@ export default function OwnerOnboardingPage() {
         const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
           email,
           {
-            redirectTo: `${window.location.origin}/api/auth/callback?next=/onboarding/owner`,
+            redirectTo: `${window.location.origin}/api/auth/callback?next=/reset-password`,
           },
         );
         if (resetErr) {
@@ -144,19 +160,55 @@ export default function OwnerOnboardingPage() {
     await supabase.auth.signOut();
     setAuthUser(null);
     setSubscription(null);
-    setClinics(DEMO_CLINICS);
+    setClinics([]);
     setAuthMessage("Signed out.");
+  }
+
+  async function handleResendVerification() {
+    setAuthError(null);
+    setAuthMessage(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/resend-verification", {
+        method: "POST",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setAuthError(
+          json?.error?.message ?? "Unable to resend verification email.",
+        );
+        return;
+      }
+      setAuthMessage(
+        "Verification email sent. Open the link in your inbox, then reload this page.",
+      );
+    } catch {
+      setAuthError("Network error while resending verification email.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function ensureTermsAccepted(): boolean {
+    if (!termsAccepted) {
+      setError(
+        "Please accept the Terms of Service and Privacy Notice before continuing.",
+      );
+      return false;
+    }
+    return true;
   }
 
   async function handleStartTrial() {
     setError(null);
     setSuccess(null);
+    if (!ensureTermsAccepted()) return;
     setBusy(true);
     try {
       const res = await fetch("/api/onboarding/owner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "start_trial" }),
+        body: JSON.stringify({ action: "start_trial", acceptTerms: true }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -178,27 +230,29 @@ export default function OwnerOnboardingPage() {
   ) {
     setError(null);
     setSuccess(null);
+    if (!ensureTermsAccepted()) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/onboarding/owner", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create_checkout",
-          planType,
-          clinicLimit,
-        }),
-      });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Could not start paid checkout.");
-        return;
-      }
-      setSuccess(
-        `Checkout order ${json.data.orderId} created for ${clinicLimit} clinic(s) ($${json.data.amountUsd} USD). Complete payment to activate.`,
+      const activated = await startPaidSubscriptionFlow(
+        planType,
+        clinicLimit,
+        authUser?.email ?? undefined,
+        { acceptTerms: true },
       );
-    } catch {
-      setError("Network error while starting checkout. Please try again.");
+      setSubscription({
+        id: activated.id,
+        plan_type: activated.plan_type,
+        clinic_limit: activated.clinic_limit,
+        status: activated.status,
+        trial_ends_at: null,
+      });
+      setSuccess(
+        `Payment received. Your ${activated.plan_type === "six_month" ? "6-month" : "1-month"} plan is active for ${activated.clinic_limit} clinic${activated.clinic_limit > 1 ? "s" : ""}.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not complete paid checkout.",
+      );
     } finally {
       setBusy(false);
     }
@@ -207,26 +261,28 @@ export default function OwnerOnboardingPage() {
   async function handleUpgradeClinicSize(requestedClinicLimit: number) {
     setError(null);
     setSuccess(null);
+    if (!ensureTermsAccepted()) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/onboarding/owner", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "upgrade_tier",
-          requestedClinicLimit,
-        }),
-      });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Could not start tier upgrade.");
-        return;
-      }
-      setSuccess(
-        `Upgrade order ${json.data.orderId} created for ${requestedClinicLimit} clinics ($${json.data.differenceUsd} USD difference).`,
+      const activated = await upgradeClinicTierFlow(
+        requestedClinicLimit,
+        authUser?.email ?? undefined,
+        { acceptTerms: true },
       );
-    } catch {
-      setError("Network error while upgrading clinic size tier.");
+      setSubscription({
+        id: activated.id,
+        plan_type: activated.plan_type,
+        clinic_limit: activated.clinic_limit,
+        status: activated.status,
+        trial_ends_at: null,
+      });
+      setSuccess(
+        `Payment received. Your plan now covers ${activated.clinic_limit} clinics.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not complete tier upgrade.",
+      );
     } finally {
       setBusy(false);
     }
@@ -251,7 +307,7 @@ export default function OwnerOnboardingPage() {
 
     const parsedSlug = clinicSlugSchema.safeParse(slug);
     if (!parsedSlug.success) {
-      setError(parsedSlug.error.errors[0]?.message ?? "Invalid clinic slug.");
+      setError(parsedSlug.error.issues[0]?.message ?? "Invalid clinic slug.");
       return;
     }
 
@@ -279,6 +335,8 @@ export default function OwnerOnboardingPage() {
       return;
     }
 
+    if (!ensureTermsAccepted()) return;
+
     setBusy(true);
     try {
       // Auto-start 7-day trial if owner has no subscription yet
@@ -286,7 +344,7 @@ export default function OwnerOnboardingPage() {
         const trialRes = await fetch("/api/onboarding/owner", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "start_trial" }),
+          body: JSON.stringify({ action: "start_trial", acceptTerms: true }),
         });
         const trialJson = await trialRes.json();
         if (!trialJson.ok) {
@@ -303,6 +361,7 @@ export default function OwnerOnboardingPage() {
           name: clinicName.trim(),
           slug: parsedSlug.data,
           timezone,
+          acceptTerms: true,
         }),
       });
       const json = await res.json();
@@ -323,20 +382,20 @@ export default function OwnerOnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-coax-bg">
       <AppHeader />
       <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-coax-text">
             Clinic Owner &amp; Manager Portal
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-coax-muted">
             Separate owner/manager onboarding for subscription selection and
             multi-clinic registration (max {MAX_CLINICS_PER_ACCOUNT} clinics).
           </p>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] md:items-start">
           <Card
             title="1. Owner / Manager Account"
             description="Supabase Auth account boundary"
@@ -353,26 +412,58 @@ export default function OwnerOnboardingPage() {
             )}
 
             {authUser ? (
-              <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-xs font-medium text-teal-800">
-                      Signed in as
-                    </p>
-                    <p className="text-sm font-semibold text-slate-900">
-                      {authUser.email}
-                    </p>
-                  </div>
-                  <StatusBadge label="Authenticated" tone="success" />
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleSignOut}
-                  disabled={busy}
+              <div className="space-y-3">
+                <Alert
+                  tone={
+                    authUser.emailConfirmed === false ? "warning" : "success"
+                  }
+                  title="Signed in as"
                 >
-                  Sign Out
-                </Button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-medium text-coax-text">
+                        {authUser.email}
+                      </p>
+                      <p className="text-xs">
+                        {authUser.emailConfirmed === false
+                          ? "Email not verified. Verify your email before starting a trial, paying, or registering a clinic."
+                          : "Email verified."}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      label={
+                        authUser.emailConfirmed === false
+                          ? "Unverified"
+                          : "Verified"
+                      }
+                      tone={
+                        authUser.emailConfirmed === false
+                          ? "warning"
+                          : "success"
+                      }
+                    />
+                  </div>
+                </Alert>
+                <div className="flex flex-wrap gap-2">
+                  {authUser.emailConfirmed === false && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleResendVerification}
+                      disabled={busy}
+                    >
+                      Resend verification email
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSignOut}
+                    disabled={busy}
+                  >
+                    Sign Out
+                  </Button>
+                </div>
               </div>
             ) : (
               <>
@@ -433,6 +524,13 @@ export default function OwnerOnboardingPage() {
             title="2. Choose Trial or Paid Subscription (USD)"
             description="Start a 7-day free trial or configure a paid clinic-size program (1–5 clinics)"
           >
+            <div className="mb-4 rounded-lg border border-coax-border bg-coax-bg p-3">
+              <LegalAcceptanceCheckbox
+                id="owner-legal-accept"
+                checked={termsAccepted}
+                onChange={setTermsAccepted}
+              />
+            </div>
             <SubscriptionOptions
               subscription={subscription}
               canAct={Boolean(authUser)}
@@ -442,7 +540,7 @@ export default function OwnerOnboardingPage() {
               onUpgradeClinicSize={handleUpgradeClinicSize}
             />
             {!authUser && (
-              <p className="mt-3 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-coax-subtle">
                 Sign in or create an owner account in Step 1 to activate a trial
                 or start a paid subscription.
               </p>
@@ -469,23 +567,29 @@ export default function OwnerOnboardingPage() {
             {clinics.map((clinic) => (
               <div
                 key={clinic.id}
-                className="flex items-center justify-between rounded-lg border border-slate-200 p-4"
+                className="flex items-center justify-between rounded-lg border border-coax-border p-4"
               >
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">
+                  <p className="text-sm font-semibold text-coax-text">
                     {clinic.name}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-coax-subtle">
                     {clinic.slug}.coax.com · {clinic.timezone}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-2">
                   <StatusBadge label={clinic.status} tone="success" />
                   <Link
-                    href={`/site/${clinic.slug}/admin`}
-                    className="rounded-md bg-teal-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-800"
+                    href={`/site/${clinic.slug}/admin/verification`}
+                    className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md border border-coax-border-input bg-coax-surface px-3 py-1.5 text-xs font-medium text-coax-text hover:bg-coax-bg sm:min-h-0"
                   >
-                    Open Admin
+                    Verification
+                  </Link>
+                  <Link
+                    href={`/site/${clinic.slug}/admin`}
+                    className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md bg-coax-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-coax-primary-hover sm:min-h-0"
+                  >
+                    Open admin
                   </Link>
                 </div>
               </div>
@@ -494,7 +598,7 @@ export default function OwnerOnboardingPage() {
 
           <form
             onSubmit={handleRegisterClinic}
-            className="grid gap-4 border-t border-slate-200 pt-5 sm:grid-cols-3"
+            className="grid gap-4 border-t border-coax-border pt-5 sm:grid-cols-3"
           >
             <Input
               id="clinic-name"

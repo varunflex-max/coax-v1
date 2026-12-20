@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { uuidSchema } from "@/lib/validation/common";
 import { getClinicAvailableSlots } from "@/modules/scheduling/service";
 import { toErrorResponse } from "@/server/errors/app-error";
+import { getClientIp } from "@/server/http/request";
+import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET(
   request: NextRequest,
@@ -10,6 +12,8 @@ export async function GET(
   try {
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
+    const ip = getClientIp(request);
+    await checkRateLimit(`public-slots:${ip}`, 60, 60_000);
 
     const data = await getClinicAvailableSlots(clinicId, {
       date: request.nextUrl.searchParams.get("date") ?? undefined,
@@ -20,6 +24,9 @@ export async function GET(
 
     return NextResponse.json({ ok: true, data });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/slots",
+      method: "GET",
+    });
   }
 }

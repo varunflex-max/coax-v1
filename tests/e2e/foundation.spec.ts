@@ -7,14 +7,14 @@ test.describe("COAX V1 application foundation", () => {
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
-        name: /Coordinate, Automate, Understand, Control/i,
+        name: /Run your dental clinic from one place/i,
       }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: /Owner \/ Manager Portal/i }),
+      page.getByRole("link", { name: /Clinic Owner \/ Manager/i }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: /Join Clinic as Staff/i }),
+      page.getByRole("link", { name: "Staff Join", exact: true }),
     ).toBeVisible();
   });
 

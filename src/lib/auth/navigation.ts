@@ -1,43 +1,65 @@
 import { hasClinicPermission, type ClinicRole, type Permission } from "./roles";
 
+export type AdminNavGroup = "Overview" | "Front desk" | "Clinic setup" | "Account";
+
 export interface AdminNavItem {
   label: string;
   hrefSuffix: string;
   requiredPermission: Permission;
+  group: AdminNavGroup;
 }
 
 const ALL_ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { label: "Dashboard", hrefSuffix: "", requiredPermission: "dashboard:read" },
+  {
+    label: "Dashboard",
+    hrefSuffix: "",
+    requiredPermission: "dashboard:read",
+    group: "Overview",
+  },
   {
     label: "Appointments",
     hrefSuffix: "/appointments",
     requiredPermission: "appointments:read",
+    group: "Front desk",
   },
   {
     label: "Patients",
     hrefSuffix: "/patients",
     requiredPermission: "patients:read",
+    group: "Front desk",
   },
   {
     label: "Dentist Schedule",
     hrefSuffix: "/schedules",
     requiredPermission: "schedule:manage",
+    group: "Front desk",
   },
   {
     label: "Staff & Codes",
     hrefSuffix: "/staff",
     requiredPermission: "staff:manage",
+    group: "Clinic setup",
   },
   {
     label: "Website & Treatments",
     hrefSuffix: "/website",
     requiredPermission: "website:manage",
+    group: "Clinic setup",
   },
   {
     label: "Subscription & Billing",
     hrefSuffix: "/billing",
     requiredPermission: "subscription:manage",
+    group: "Account",
   },
+];
+
+/** Fixed render order for sidebar sections. */
+export const ADMIN_NAV_GROUP_ORDER: readonly AdminNavGroup[] = [
+  "Overview",
+  "Front desk",
+  "Clinic setup",
+  "Account",
 ];
 
 /**

@@ -16,7 +16,7 @@ Throughout this document, every technical item is tagged as:
 
 ## 1. System Architecture Overview
 
-COAX V1 is a **Modular Monolith** **[APPROVED]** built on a single Next.js (App Router) + TypeScript codebase deployed to **Vercel**, backed by **Supabase (PostgreSQL + Supabase Auth + Supabase Storage)**, **Resend** for transactional email, and **Razorpay** for USD subscription billing **[APPROVED via Q1/Q3]**.
+COAX V1 is a **Modular Monolith** **[APPROVED]** built on a single Next.js (App Router) + TypeScript codebase deployed to **Cloudflare Workers** (via the OpenNext adapter), backed by **Supabase (PostgreSQL + Supabase Auth + Supabase Storage)**, **Brevo** for transactional email, and **Razorpay** for USD subscription billing **[APPROVED via Q1/Q3]**.
 
 ### Request & Data Flow
 1. **Subdomain Routing (Next.js Middleware):** Every incoming HTTP request inspects the `Host` header:
@@ -25,7 +25,7 @@ COAX V1 is a **Modular Monolith** **[APPROVED]** built on a single Next.js (App 
 2. **Frontend → Backend:** React Server Components (RSC) fetch initial authorized data directly on the server; client mutations use **Next.js Server Actions** (for UI forms/mutations) and **Next.js Route Handlers** (`/api/...` for webhooks such as Razorpay and public/REST endpoints where needed).
 3. **Validation & Auth Guard:** Every Server Action and Route Handler validates input with **Zod**, verifies the **Supabase Auth** session (via HTTP-only cookies), resolves the active `clinic_id` and user's clinic roles, and checks RBAC permissions before touching the database.
 4. **Database & RLS:** Queries execute against **Supabase PostgreSQL** using the authenticated user's JWT so **Row Level Security (RLS)** enforces tenant (`clinic_id`) and role boundaries at the database layer. Privileged cross-tenant/system operations (e.g., Razorpay webhook processing, Platform Admin suspension, guest booking patient matching) use a tightly scoped server-only Supabase service-role client after explicit server-side authorization.
-5. **Email & Billing:** Domain services emit transactional emails via **Resend** and manage subscription checkout/webhooks via **Razorpay**.
+5. **Email & Billing:** Domain services emit transactional emails via **Brevo** and manage subscription checkout/webhooks via **Razorpay**.
 
 ---
 
@@ -40,7 +40,7 @@ flowchart TB
         PADM["COAX Platform Admin\n(app.coax.com/platform-admin)"]
     end
 
-    subgraph Vercel["Vercel — Next.js Modular Monolith (App Router + Node.js)"]
+    subgraph Workers["Cloudflare Workers — Next.js Modular Monolith (App Router + OpenNext)"]
         MW["Edge Middleware\n(Host Subdomain Rewrite + Session Refresh)"]
         RSC["React Server Components & Tailwind UI"]
         SA["Server Actions & API Route Handlers\n(Zod Validation + Auth/RBAC/Tenant Guards)"]
@@ -62,7 +62,7 @@ flowchart TB
     end
 
     subgraph External["External Services"]
-        RES["Resend\n(Transactional Emails)"]
+        BREVO["Brevo\n(Transactional Emails)"]
         RAZ["Razorpay\n(USD Subscriptions & Webhooks)"]
     end
 
@@ -72,7 +72,7 @@ flowchart TB
     M_AUTH --> AUTH
     Modules --> PG
     M_CLINIC --> STOR
-    M_NOTIF --> RES
+    M_NOTIF --> BREVO
     M_SUB --> RAZ
     RAZ -- "Webhooks (/api/webhooks/razorpay)" --> SA
 ```
@@ -313,7 +313,7 @@ COAX V1 uses a **Modular Monolith** under `src/modules/<domain>/`. Modules commu
 | `appointments` | Availability slot calculation, instant & approval booking, status transitions, conflict guard | `treatments`, `staff`, `patients`, `notifications`, `audit` | Public (book), RBAC per §5.2 |
 | `clinical-records` | `clinical_visits` CRUD, clinical notes, condition/allergy snapshots | `patients`, `appointments`, `audit` | Dentist / permitted clinical roles; Receptionist blocked |
 | `dashboard` | Aggregated operational counts & `clinic_activity_logs` feed | `patients`, `appointments`, `clinical-records`, `audit` | Clinic staff (scoped by role) |
-| `notifications` | Resend email templates & dispatchers (auth, invites, booking lifecycle, reminders) | Resend SDK | Internal service calls |
+| `notifications` | Brevo email templates & dispatchers (auth, invites, booking lifecycle, reminders) | Brevo HTTPS API | Internal service calls |
 | `platform-admin` | `/platform-admin` queries (clinics, subscriptions) & suspend/reactivate actions | `clinics`, `subscriptions` | `is_platform_admin = true` only |
 
 ---
@@ -398,8 +398,8 @@ COAX V1 uses a **Modular Monolith** under `src/modules/<domain>/`. Modules commu
 - **Auth & Sessions:** Supabase Auth with HTTP-only cookies, PKCE flow, and Next.js Server Action origin checking (built-in CSRF protection).
 - **Input & Output Safety:** Zod schemas on all inputs; React auto-escaping (XSS); parameterized Supabase/SQL queries (SQLi).
 - **Registration Code Security:** Generated using `crypto.randomBytes(16)`, stored as SHA-256 `code_hash` (plaintext shown once), single-use, 7-day expiry, revocable.
-- **Rate Limiting [PROPOSED]:** Lightweight rate limiting on public booking, login, and staff code redemption endpoints (e.g., Vercel/edge or DB-backed token bucket) to prevent brute-force code guessing and booking spam.
-- **Secrets & Audit:** `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `RESEND_API_KEY` stored exclusively in server environment variables; all sensitive clinic actions logged to `clinic_activity_logs`.
+- **Rate Limiting [PROPOSED]:** Lightweight rate limiting on public booking, login, and staff code redemption endpoints (e.g., Cloudflare Worker edge or DB-backed token bucket) to prevent brute-force code guessing and booking spam.
+- **Secrets & Audit:** `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `BREVO_API_KEY` stored exclusively in server environment variables; all sensitive clinic actions logged to `clinic_activity_logs`.
 - **Compliance Note:** COAX V1 implements strong technical safeguards (encryption in transit/at rest, RLS, RBAC, audit logging), while formal regional healthcare certifications (e.g., HIPAA BAA, GDPR DPA, DPDP) depend on deployment/operational agreements per launch jurisdiction.
 
 ---
@@ -418,8 +418,8 @@ COAX V1 uses a **Modular Monolith** under `src/modules/<domain>/`. Modules commu
 
 ## 15. Email and Notification Architecture
 
-Powered by **Resend** (`src/modules/notifications/`), keeping PII minimal (no clinical notes or medical conditions in emails):
-- **Auth & Staff:** Email verification & password reset (Supabase Auth / Resend SMTP), Staff registration invite email (contains clinic name, bound role, one-time code/link).
+Powered by **Brevo** (`src/modules/notifications/`), keeping PII minimal (no clinical notes or medical conditions in emails):
+- **Auth & Staff:** Email verification & password reset (Supabase Auth / Brevo SMTP), Staff registration invite email (contains clinic name, bound role, one-time code/link).
 - **Booking Lifecycle:** Request received, Appointment confirmed (date/time in clinic timezone, dentist name, clinic address), Cancelled / Rescheduled notification, and Upcoming appointment reminder (24h prior via scheduled cron).
 - **Dentist & Subscription:** Leave/schedule request decision email; Trial expiring reminder & payment receipt/failure alerts.
 
@@ -442,10 +442,10 @@ Using **Vitest**, **Playwright**, and **ESLint**:
 
 ## 17. Deployment and Infrastructure Architecture
 
-- **Hosting:** **Vercel** (Next.js app + Edge Middleware + Vercel Cron for 24h reminders) + **Supabase** (Managed PostgreSQL, Auth, Storage) + **GitHub** (source & CI).
-- **Environments:** Local (`supabase start` + `.env.local`), Preview/Staging (Vercel preview branches + staging Supabase project), Production (Vercel `main` + production Supabase project with automated daily backups).
+- **Hosting:** **Cloudflare Workers** (Next.js app via `@opennextjs/cloudflare` + Middleware + hourly Cron Trigger for 24h reminders) + **Supabase** (Managed PostgreSQL, Auth, Storage) + **GitHub** (source & CI).
+- **Environments:** Local (`supabase start` + `.env.local`; Worker preview via `.dev.vars`), Staging (Cloudflare Workers staging + staging Supabase project), Production (Cloudflare Workers + production Supabase project with automated daily backups).
 - **Migrations (for Stage 4):** Managed via Supabase CLI SQL migrations (`supabase/migrations/`), reviewed in Git PRs before applying to production.
-- **DNS:** Wildcard domain `*.coax.com` pointed to Vercel so new clinic subdomains work automatically without per-clinic DNS changes.
+- **DNS:** Wildcard domain `*.coax.com` routed through Cloudflare to the Worker so new clinic subdomains work automatically without per-clinic DNS changes.
 
 ---
 
@@ -480,7 +480,7 @@ coax/
 │   │   ├── supabase/            # server, client, admin clients
 │   │   ├── auth/                # withClinicAuth, RBAC matrix
 │   │   ├── razorpay/            # Razorpay client & signature verification
-│   │   ├── resend/              # Resend client
+│   │   ├── brevo/               # Brevo email client
 │   │   └── validation/          # Shared Zod helpers
 │   ├── components/              # Shared Tailwind UI primitives
 │   └── middleware.ts            # Subdomain rewrite + Supabase session refresh
@@ -499,7 +499,7 @@ coax/
 
 1. **Shared PostgreSQL + RLS over separate schemas per clinic:** Eliminates migration fan-out across thousands of schemas, keeps solo-developer maintenance simple, and enforces isolation at the database engine level.
 2. **PostgreSQL `EXCLUDE USING gist` for double-booking prevention:** Guarantees race-condition-free scheduling atomically in the database without external locking infrastructure (e.g., Redis).
-3. **Subdomain routing via Next.js Middleware:** Gives every clinic `<slug>.coax.com` on a single Vercel deployment using wildcard DNS.
+3. **Subdomain routing via Next.js Middleware:** Gives every clinic `<slug>.coax.com` on a single Cloudflare Workers deployment using wildcard DNS.
 4. **Separate Server Actions for Owner vs. Staff onboarding:** Enforces the product rule that staff codes can never elevate to Owner or create clinics.
 
 ---
@@ -509,6 +509,6 @@ coax/
 All Stage 3 technical decisions have been reviewed and approved by the project owner:
 
 1. **Mid-Cycle Razorpay Upgrade Flow [APPROVED]:** One-time Razorpay checkout for the tier difference + update the subscription plan for the next renewal cycle (preserving the current billing date).
-2. **Appointment Reminder Timing [APPROVED]:** Single email reminder **24 hours before** the appointment via Vercel Cron + Resend.
+2. **Appointment Reminder Timing [APPROVED]:** Single email reminder **24 hours before** the appointment via Cloudflare Cron Trigger + Brevo.
 3. **Rate-Limiting Storage [APPROVED]:** Lightweight PostgreSQL rate-limit table (no Redis/Upstash added to the stack).
 4. **Stage 3 Sign-Off [APPROVED]:** `COAX-V1-ARCHITECTURE.md` is locked in as the blueprint for Stage 4. Implementation will begin on explicit owner go-ahead.

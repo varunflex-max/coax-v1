@@ -18,6 +18,14 @@ interface PatientRow {
   allergies: string | null;
 }
 
+interface PaginationInfo {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
+  nextCursor?: string;
+}
+
 export default function AdminPatientsPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
   const canWrite = hasClinicPermission(activeRoles, "patients:write");
@@ -26,6 +34,7 @@ export default function AdminPatientsPage() {
   const [search, setSearch] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
+  const [pagination, setPagination] = React.useState<PaginationInfo | null>(null);
 
   const [showCreate, setShowCreate] = React.useState(false);
   const [fullName, setFullName] = React.useState("");
@@ -36,25 +45,32 @@ export default function AdminPatientsPage() {
   const [saving, setSaving] = React.useState(false);
 
   const loadPatients = React.useCallback(
-    async (q = "", signal?: AbortSignal) => {
-      setLoading(true);
+    async (q = "", signal?: AbortSignal, offset = 0) => {
       setError(null);
       try {
-        const url = q.trim()
-          ? `/api/clinics/${clinic.id}/patients?q=${encodeURIComponent(q.trim())}`
-          : `/api/clinics/${clinic.id}/patients`;
+        const params = new URLSearchParams();
+        if (q.trim()) params.set("q", q.trim());
+        params.set("limit", "20");
+        params.set("offset", String(offset));
+        const url = `/api/clinics/${clinic.id}/patients?${params.toString()}`;
         const res = await fetch(url, { cache: "no-store", signal });
         const json = await res.json();
         if (!json.ok) {
           setError(json.error?.message ?? "Unable to load patients.");
           return;
         }
-        setPatients(json.data ?? []);
+        const response = json.data as { data: PatientRow[]; pagination: PaginationInfo };
+        if (offset === 0) {
+          setPatients(response.data);
+        } else {
+          setPatients((prev) => [...prev, ...response.data]);
+        }
+        setPagination(response.pagination);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError("Unable to load patients.");
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
     [clinic.id],
@@ -63,13 +79,19 @@ export default function AdminPatientsPage() {
   React.useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      void loadPatients(search, controller.signal);
+      void loadPatients(search, controller.signal, 0);
     }, 300);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
   }, [loadPatients, search]);
+
+  const handleLoadMore = React.useCallback(() => {
+    if (pagination?.hasMore && !loading) {
+      loadPatients(search, undefined, pagination.offset + pagination.limit);
+    }
+  }, [loadPatients, search, loading, pagination]);
 
   async function handleCreatePatient(e: React.FormEvent) {
     e.preventDefault();
@@ -98,7 +120,7 @@ export default function AdminPatientsPage() {
       setAllergies("");
       setMedicalConditions("");
       setShowCreate(false);
-      await loadPatients(search);
+      await loadPatients(search, undefined, 0);
     } catch {
       setError("Network error while creating patient. Please try again.");
     } finally {
@@ -107,19 +129,21 @@ export default function AdminPatientsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Patient Directory
-          </h1>
-          <p className="text-sm text-slate-600">
-            Clinic-isolated patient profiles, allergies, and medical conditions.
+          <h1 className="text-xl font-semibold text-coax-text">Patients</h1>
+          <p className="mt-0.5 text-sm text-coax-muted">
+            {loading
+              ? "Loading records…"
+              : `${pagination?.total ?? patients.length} record${(pagination?.total ?? patients.length) === 1 ? "" : "s"}${
+                  search.trim() ? " matching your search" : ""
+                }${pagination?.hasMore ? " (scroll to load more)" : ""}.`}
           </p>
         </div>
         {canWrite && (
           <Button size="sm" onClick={() => setShowCreate((v) => !v)}>
-            {showCreate ? "Cancel" : "+ Add Patient"}
+            {showCreate ? "Close new patient form" : "Add patient"}
           </Button>
         )}
       </div>
@@ -127,11 +151,11 @@ export default function AdminPatientsPage() {
       {error && <Alert tone="danger">{error}</Alert>}
 
       {showCreate && canWrite && (
-        <Card title="Create Clinic Patient">
+        <Card title="New patient record">
           <form onSubmit={handleCreatePatient} className="grid gap-4 sm:grid-cols-2">
             <Input
               id="new-pat-name"
-              label="Full Name"
+              label="Full name"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -159,75 +183,152 @@ export default function AdminPatientsPage() {
             <div className="sm:col-span-2">
               <Input
                 id="new-pat-conditions"
-                label="Medical Conditions (optional)"
+                label="Medical conditions (optional)"
                 value={medicalConditions}
                 onChange={(e) => setMedicalConditions(e.target.value)}
               />
             </div>
+            <p className="text-xs text-coax-subtle sm:col-span-2">
+              Allergies and medical conditions are safety-critical: they are
+              pinned above the patient&apos;s record for every role that can open
+              it.
+            </p>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : "Save Patient Record"}
+                {saving ? "Saving…" : "Save patient record"}
               </Button>
             </div>
           </form>
         </Card>
       )}
 
-      <Card title="Clinic Patients">
-        <div className="mb-4 max-w-sm">
-          <Input
-            id="patient-search"
-            label="Search Patients"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Name, phone, or email…"
-          />
+      <div className="rounded-lg border border-coax-border bg-coax-surface">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-coax-border px-4 py-3">
+          <div className="w-full max-w-sm">
+            <Input
+              id="patient-search"
+              label="Search patients"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Name, phone, or email"
+            />
+          </div>
+          {loading && (
+            <span role="status" className="pb-1 text-xs text-coax-subtle">
+              Searching…
+            </span>
+          )}
         </div>
 
-        {loading ? (
-          <p className="text-sm text-slate-500">Loading patients…</p>
-        ) : patients.length === 0 ? (
-          <EmptyState
-            title="No matching patients"
-            description="Try a different search term or create a new patient record."
-          />
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {patients.map((patient) => (
-              <div
-                key={patient.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
-                      className="text-sm font-semibold text-teal-800 hover:underline"
-                    >
-                      {patient.full_name}
-                    </Link>
-                    {patient.allergies && (
-                      <StatusBadge
-                        label={`Allergy: ${patient.allergies}`}
-                        tone="danger"
-                      />
-                    )}
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-600">
-                    {patient.phone} · {patient.email ?? "No email"}
-                  </p>
-                </div>
-                <Link
-                  href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
-                  className="text-xs font-medium text-teal-700 hover:underline"
-                >
-                  Open Profile →
-                </Link>
+        {loading && patients.length === 0 ? (
+          <div className="divide-y divide-coax-border" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="px-4 py-4">
+                <div className="h-3.5 w-40 animate-pulse rounded bg-coax-border" />
+                <div className="mt-2 h-3 w-56 animate-pulse rounded bg-coax-disabled" />
               </div>
             ))}
           </div>
+        ) : patients.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              title={search.trim() ? "No patients match that search" : "No patients yet"}
+              description={
+                search.trim()
+                  ? "Check the spelling, try a phone number, or clear the search to see everyone."
+                  : "Patients appear here when you add them, or when someone books through your clinic website."
+              }
+              action={
+                search.trim() ? (
+                  <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                    Clear search
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <>
+            <div className="overflow-hidden">
+              <table className="hidden w-full border-collapse text-sm md:table">
+                <thead>
+                  <tr className="border-b border-coax-border bg-coax-bg text-left text-xs font-medium uppercase tracking-wide text-coax-subtle">
+                    <th className="px-4 py-2.5">Patient</th>
+                    <th className="px-4 py-2.5">Contact</th>
+                    <th className="px-4 py-2.5">Safety flags</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-coax-border">
+                  {patients.map((patient) => (
+                    <tr key={patient.id} className="hover:bg-coax-bg">
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
+                          className="font-medium text-coax-primary hover:underline"
+                        >
+                          {patient.full_name}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 text-coax-muted">
+                        <span className="tabular-nums">{patient.phone}</span>
+                        <span className="mx-1.5 text-coax-muted">·</span>
+                        {patient.email ?? <span className="text-coax-subtle">No email</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {patient.allergies ? (
+                          <StatusBadge label="Allergy on file" tone="danger" />
+                        ) : (
+                          <span className="text-xs text-coax-subtle">None recorded</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <ul className="divide-y divide-coax-border md:hidden">
+                {patients.map((patient) => (
+                  <li key={patient.id}>
+                    <Link
+                      href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
+                      className="block px-4 py-3 hover:bg-coax-bg"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-coax-primary">
+                            {patient.full_name}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-coax-muted">
+                            {patient.phone}
+                            {patient.email ? ` · ${patient.email}` : ""}
+                          </p>
+                        </div>
+                        {patient.allergies && (
+                          <StatusBadge label="Allergy" tone="danger" />
+                        )}
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {pagination?.hasMore && (
+              <div className="border-t border-coax-border px-4 py-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={handleLoadMore}
+                  disabled={loading}
+                >
+                  {loading ? "Loading…" : `Load ${pagination.limit} more records`}
+                </Button>
+              </div>
+            )}
+          </>
         )}
-      </Card>
+      </div>
     </div>
   );
 }

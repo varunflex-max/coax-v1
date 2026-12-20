@@ -3,7 +3,11 @@ import {
   type ClinicRole,
   type Permission,
 } from "@/lib/auth/roles";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { detectSubscriptionLock } from "@/modules/subscriptions/status";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import { AppError } from "@/server/errors/app-error";
 import {
   requireAuthenticatedUser,
@@ -78,28 +82,25 @@ export async function requireClinicPermission(
     clinic.subscription_id &&
     requiredPermission !== "subscription:manage"
   ) {
-    const { data: sub } = await supabase
+    // Read the subscription with the service-role client: migration 0006
+    // restricts owner-scoped reads to the owner only, so a user-scoped query
+    // returns zero rows for every other staff member and time-based locks
+    // (trial expiry, billing period end) would never block them.
+    const admin = createSupabaseAdminClient();
+    const { data: sub } = await admin
       .from("subscriptions")
       .select("status, plan_type, trial_ends_at, current_period_end")
       .eq("id", clinic.subscription_id)
       .maybeSingle();
 
     if (sub) {
-      const nowMs = Date.now();
-      const trialExpired =
-        sub.plan_type === "trial" &&
-        sub.trial_ends_at &&
-        Date.parse(sub.trial_ends_at as string) < nowMs;
-      const periodExpired =
-        sub.plan_type !== "trial" &&
-        sub.current_period_end &&
-        Date.parse(sub.current_period_end as string) < nowMs;
-      const badStatus =
-        sub.status === "expired" ||
-        sub.status === "cancelled" ||
-        sub.status === "past_due";
-
-      if (badStatus || trialExpired || periodExpired) {
+      const lockReason = detectSubscriptionLock({
+        status: sub.status as string,
+        planType: sub.plan_type as string,
+        trialEndsAt: sub.trial_ends_at as string | null,
+        currentPeriodEnd: sub.current_period_end as string | null,
+      });
+      if (lockReason) {
         effectiveStatus = "locked";
       }
     }

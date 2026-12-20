@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
 import { WebVitalsReporter } from "@/components/shell/WebVitalsReporter";
+import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import "./globals.css";
 
 const inter = Inter({
@@ -24,11 +24,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body
-        className={`${inter.className} min-h-screen bg-slate-50 text-slate-900 antialiased`}
+        className={`${inter.className} min-h-screen bg-coax-bg text-coax-text antialiased`}
       >
         <WebVitalsReporter />
         {children}
-        <Analytics />
+        <CookieConsentBanner />
       </body>
     </html>
   );

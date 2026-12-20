@@ -1,8 +1,9 @@
-import { timingSafeEqual } from "crypto";
+import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
+import { formatClinicDateTimeLabel } from "@/lib/time/clinic-time";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 
 function isValidCronAuth(authHeader: string | null, secret: string | undefined): boolean {
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
     const { data: dueAppointments, error } = await admin
       .from("appointments")
       .select(
-        "id, starts_at, clinics!inner(name), patients!inner(full_name, email), treatments!inner(name)",
+        "id, starts_at, clinics!inner(name, timezone), patients!inner(full_name, email), treatments!inner(name)",
       )
       .eq("status", "confirmed")
       .is("reminder_sent_at", null)
@@ -54,21 +55,40 @@ export async function GET(request: NextRequest) {
 
       if (!patient?.email) continue;
 
+      // Claim before sending: stamp reminder_sent_at with a conditional
+      // update so overlapping cron runs cannot both email the same patient.
+      // The stamp is reverted if delivery fails, preserving the retry.
+      const claimedAt = new Date().toISOString();
+      const { data: claimed } = await admin
+        .from("appointments")
+        .update({ reminder_sent_at: claimedAt })
+        .eq("id", appt.id)
+        .is("reminder_sent_at", null)
+        .eq("status", "confirmed")
+        .select("id");
+      if (!claimed || claimed.length === 0) continue;
+
       const res = await sendBookingLifecycleEmail({
         to: patient.email,
         clinicName: clinic?.name ?? "Your Dental Clinic",
         patientName: patient.full_name ?? "Patient",
         treatmentName: treatment?.name ?? "Dental Appointment",
-        dateTimeLabel: new Date(appt.starts_at).toUTCString(),
+        dateTimeLabel: formatClinicDateTimeLabel(
+          new Date(appt.starts_at).toISOString(),
+          (clinic as { timezone?: string } | undefined)?.timezone,
+        ),
         event: "reminder_24h",
       });
 
       if (res.status === "accepted") {
+        sentCount += 1;
+      } else {
+        // Delivery failed: clear our claim so the next cron run retries.
         await admin
           .from("appointments")
-          .update({ reminder_sent_at: new Date().toISOString() })
-          .eq("id", appt.id);
-        sentCount += 1;
+          .update({ reminder_sent_at: null })
+          .eq("id", appt.id)
+          .eq("reminder_sent_at", claimedAt);
       }
     }
 
@@ -77,6 +97,9 @@ export async function GET(request: NextRequest) {
       data: { processed: (dueAppointments ?? []).length, sentCount },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/cron/appointment-reminders",
+      method: "GET",
+    });
   }
 }

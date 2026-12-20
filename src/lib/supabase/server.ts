@@ -1,11 +1,15 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { getServerEnv } from "@/lib/env";
+import { getServerEnv, getSupabaseCookieOptions } from "@/lib/env";
 
 /**
- * Server-side Supabase client bound to the user's HTTP-only session cookies.
+ * Server-side Supabase client bound to the user's session cookies.
  * Subject to PostgreSQL Row Level Security (RLS).
+ *
+ * Note: Supabase SSR stores session tokens in cookies that are not httpOnly
+ * (the browser client must read/write them via document.cookie). See
+ * getSupabaseCookieOptions() in @/lib/env for the applied security attributes.
  */
 export async function createSupabaseServerClient() {
   const env = getServerEnv();
@@ -21,6 +25,7 @@ export async function createSupabaseServerClient() {
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
+      cookieOptions: getSupabaseCookieOptions(),
       cookies: {
         getAll() {
           return cookieStore.getAll();

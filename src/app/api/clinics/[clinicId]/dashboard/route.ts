@@ -76,6 +76,9 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/dashboard",
+      method: "GET",
+    });
   }
 }

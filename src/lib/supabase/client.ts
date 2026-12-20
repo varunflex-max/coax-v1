@@ -1,5 +1,5 @@
 import { createBrowserClient } from "@supabase/ssr";
-import { getPublicEnv } from "@/lib/env";
+import { getPublicEnv, getSupabaseCookieOptions } from "@/lib/env";
 
 /**
  * Browser-safe Supabase client using only public anon credentials.
@@ -12,8 +12,7 @@ export function createSupabaseBrowserClient() {
     );
   }
 
-  return createBrowserClient(
-    env.NEXT_PUBLIC_SUPABASE_URL,
-    env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
+  return createBrowserClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    cookieOptions: getSupabaseCookieOptions(),
+  });
 }

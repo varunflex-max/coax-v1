@@ -18,6 +18,7 @@
 # Misc
 .DS_Store
 *.pem
+.claude/
 
 # Debug
 npm-debug.log*
@@ -28,8 +29,12 @@ yarn-error.log*
 .env
 .env*.local
 
-# Vercel
-.vercel
+# Cloudflare Workers / OpenNext
+/.open-next/
+/.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 
 # TypeScript
 *.tsbuildinfo

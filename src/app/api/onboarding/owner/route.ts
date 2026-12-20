@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import { listUserClinics, registerOwnerClinic } from "@/modules/clinics/service";
+import { ensureTermsAccepted } from "@/modules/legal/service";
 import {
   createMidCycleUpgradeCheckout,
   createSubscriptionCheckout,
   startSevenDayTrial,
   verifyAndActivateSubscriptionPayment,
 } from "@/modules/subscriptions/service";
-import { getOptionalUser } from "@/server/auth/session";
+import { getOptionalUser, requireVerifiedUser } from "@/server/auth/session";
 import { toErrorResponse } from "@/server/errors/app-error";
+import {
+  assertSameOrigin,
+  getClientIp,
+  hashIpForAudit,
+} from "@/server/http/request";
+import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET() {
   try {
@@ -51,13 +61,42 @@ export async function GET() {
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/onboarding/owner",
+      method: "GET",
+    });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    assertSameOrigin(request);
+    const ip = getClientIp(request);
+    await checkRateLimit(`owner-onboarding:ip:${ip}`, 30, 60_000);
+
+    // Owner billing/clinic actions require a confirmed email address.
+    const user = await requireVerifiedUser();
+    await checkRateLimit(`owner-onboarding:user:${user.id}`, 20, 60_000);
+
     const body = await request.json();
+    const action =
+      typeof body?.action === "string" ? body.action : "register_clinic";
+    const context =
+      action === "create_checkout" ||
+      action === "upgrade_tier" ||
+      action === "verify_payment"
+        ? "checkout"
+        : "onboarding";
+
+    const admin = createSupabaseAdminClient();
+    await ensureTermsAccepted({
+      supabase: admin,
+      userId: user.id,
+      acceptedNow: body?.acceptTerms === true,
+      context,
+      ipHash: hashIpForAudit(ip),
+    });
+
     if (body?.action === "start_trial") {
       const subscription = await startSevenDayTrial();
       return NextResponse.json({ ok: true, data: subscription }, { status: 201 });
@@ -78,6 +117,9 @@ export async function POST(request: NextRequest) {
     const clinic = await registerOwnerClinic(body);
     return NextResponse.json({ ok: true, data: clinic }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/onboarding/owner",
+      method: "POST",
+    });
   }
 }

@@ -22,7 +22,55 @@ describe("Stage 8 database migrations & RLS security", () => {
       "0004_rls_and_security_hardening.sql",
       "0005_stage12_security_and_performance.sql",
       "0006_security_and_rpc_hardening.sql",
+      "0007_webhook_events_ttl_cleanup.sql",
+      "0008_storage_buckets_and_policies.sql",
+      "0009_profiles_co_member_read.sql",
+      "0010_security_hardening_and_verification_layers.sql",
     ]);
+  });
+
+  it("hardens SECURITY DEFINER RPCs, consent/verification tables, and RLS in 0010", () => {
+    const sql = readMigration(
+      "0010_security_hardening_and_verification_layers.sql",
+    );
+
+    // Rate limiter RPC must not be executable by API roles.
+    expect(sql).toContain(
+      "REVOKE ALL ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;",
+    );
+    expect(sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;",
+    );
+    expect(sql).toContain("LEAST(GREATEST(COALESCE(p_max_requests, 10), 1), 100000)");
+    expect(sql).toContain("SET search_path = public, pg_temp");
+
+    // New compliance/verification tables exist and have RLS enabled.
+    for (const table of [
+      "legal_documents",
+      "legal_acceptances",
+      "account_security_events",
+    ]) {
+      expect(sql).toContain(
+        `ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`,
+      );
+    }
+    expect(sql).toContain("prevent_append_only_mutation");
+    expect(sql).toContain("REVOKE UPDATE, DELETE ON public.legal_acceptances FROM anon, authenticated;");
+    expect(sql).toContain("verification_status IN ('unverified', 'pending', 'verified', 'rejected')");
+    expect(sql).toContain("Only the Platform Administrator may record a clinic verification decision.");
+  });
+
+  it("grants co-members read access to shared-clinic profiles (staff roster fix)", () => {
+    const coMemberSql = readMigration("0009_profiles_co_member_read.sql");
+
+    // The policy must be row-scoped to shared ACTIVE clinic memberships so
+    // tenant isolation is preserved.
+    expect(coMemberSql).toContain(
+      "CREATE POLICY profiles_clinic_member_read ON public.profiles",
+    );
+    expect(coMemberSql).toContain("own.status = 'active'");
+    expect(coMemberSql).toContain("other.status = 'active'");
+    expect(coMemberSql).toContain("other.clinic_id = own.clinic_id");
   });
 
   it("enforces core schema invariants, SOAP columns, and double-booking exclusion", () => {

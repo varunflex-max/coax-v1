@@ -4,11 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
-import { useOfflineContext } from "@/components/offline/OfflineProvider";
 import { AllergyAlertBanner } from "@/components/shared/AllergyAlertBanner";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import {
+  appointmentStatusLabel,
+  appointmentStatusTone,
+} from "@/lib/appointments/status-display";
 import { hasClinicPermission } from "@/lib/auth/roles";
 
 interface PatientDetail {
@@ -42,10 +45,20 @@ interface SoapVisitRow {
   soap_plan: string;
 }
 
+function formatDate(value: string | null): string {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export default function PatientDetailPage() {
   const params = useParams<{ slug: string; id: string }>();
   const { clinic, activeRoles } = useClinicAdminContext();
-  const { networkStatus, queueDraft } = useOfflineContext();
   const canReadClinical = hasClinicPermission(activeRoles, "clinical_notes:read");
   const canWriteClinical = hasClinicPermission(activeRoles, "clinical_notes:write");
   const canWritePatients = hasClinicPermission(activeRoles, "patients:write");
@@ -105,7 +118,8 @@ export default function PatientDetailPage() {
         );
         const visJson = await visRes.json();
         if (visJson.ok) {
-          setVisits(visJson.data ?? []);
+          // The API returns { data: visits, pagination }.
+          setVisits(visJson.data?.data ?? []);
         }
       }
     } catch {
@@ -149,26 +163,6 @@ export default function PatientDetailPage() {
       allergies: profileForm.allergies,
     };
 
-    if (networkStatus === "offline") {
-      try {
-        await queueDraft({
-          entityType: "patient_profile",
-          entityId: patient.id,
-          payload,
-          baseUpdatedAt,
-        });
-        setEditingProfile(false);
-        setProfileMsg(
-          "Saved offline as pending draft — will sync automatically when reconnected.",
-        );
-      } catch {
-        setProfileErr("Unable to save local offline draft.");
-      } finally {
-        setSavingProfile(false);
-      }
-      return;
-    }
-
     try {
       const res = await fetch(
         `/api/clinics/${clinic.id}/patients/${patient.id}`,
@@ -187,20 +181,7 @@ export default function PatientDetailPage() {
       setProfileMsg("Patient profile updated.");
       await loadData();
     } catch {
-      try {
-        await queueDraft({
-          entityType: "patient_profile",
-          entityId: patient.id,
-          payload,
-          baseUpdatedAt,
-        });
-        setEditingProfile(false);
-        setProfileMsg(
-          "Network unavailable — saved offline as pending draft to sync on reconnect.",
-        );
-      } catch {
-        setProfileErr("Unable to update patient.");
-      }
+      setProfileErr("Network error while updating patient. Please try again.");
     } finally {
       setSavingProfile(false);
     }
@@ -226,30 +207,6 @@ export default function PatientDetailPage() {
       soapPlan,
     };
 
-    if (networkStatus === "offline") {
-      try {
-        await queueDraft({
-          entityType: "clinical_visit",
-          entityId: patient.id,
-          payload: visitPayload,
-          baseUpdatedAt: null,
-        });
-        setTreatmentsInput("");
-        setSoapSubjective("");
-        setSoapObjective("");
-        setSoapAssessment("");
-        setSoapPlan("");
-        setSavedMsg(
-          "Saved offline as pending draft — will sync automatically when reconnected.",
-        );
-      } catch {
-        setSaveError("Unable to save local offline draft.");
-      } finally {
-        setSaving(false);
-      }
-      return;
-    }
-
     try {
       const res = await fetch(`/api/clinics/${clinic.id}/clinical-visits`, {
         method: "POST",
@@ -269,31 +226,14 @@ export default function PatientDetailPage() {
       setSavedMsg("SOAP clinical visit recorded.");
       await loadData();
     } catch {
-      try {
-        await queueDraft({
-          entityType: "clinical_visit",
-          entityId: patient.id,
-          payload: visitPayload,
-          baseUpdatedAt: null,
-        });
-        setTreatmentsInput("");
-        setSoapSubjective("");
-        setSoapObjective("");
-        setSoapAssessment("");
-        setSoapPlan("");
-        setSavedMsg(
-          "Network unavailable — saved offline as pending draft to sync on reconnect.",
-        );
-      } catch {
-        setSaveError("Unable to save clinical visit. Please try again.");
-      }
+      setSaveError("Network error while saving clinical visit. Please try again.");
     } finally {
       setSaving(false);
     }
   }
 
   if (loading) {
-    return <p className="text-sm text-slate-500">Loading patient record…</p>;
+    return <p className="text-sm text-coax-subtle">Loading patient record…</p>;
   }
 
   if (loadError || !patient) {
@@ -305,15 +245,18 @@ export default function PatientDetailPage() {
       <div>
         <Link
           href={`/site/${clinic.slug}/admin/patients`}
-          className="text-xs font-medium text-teal-700 hover:underline"
+          className="text-xs font-medium text-coax-primary hover:underline"
         >
           ← Back to Patients
         </Link>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">
+        <h1 className="mt-1 text-xl font-semibold text-coax-text">
           {patient.full_name}
         </h1>
-        <p className="text-sm text-slate-600">
-          DOB {patient.date_of_birth ?? "N/A"} · {patient.phone} ·{" "}
+        <p className="text-sm text-coax-muted">
+          Born {formatDate(patient.date_of_birth)}
+          <span className="mx-1.5 text-coax-muted">·</span>
+          {patient.phone}
+          <span className="mx-1.5 text-coax-muted">·</span>
           {patient.email ?? "No email"}
         </p>
       </div>
@@ -323,11 +266,17 @@ export default function PatientDetailPage() {
         conditions={patient.medical_conditions ?? undefined}
       />
 
-      <div role="tablist" aria-label="Patient record sections" className="flex gap-2 border-b border-slate-200 pb-2">
+      {/* Plain toggle buttons rather than an ARIA tablist: a tablist without
+          roving focus and arrow-key support is worse for screen readers than
+          honestly labelled buttons. */}
+      <div
+        role="group"
+        aria-label="Patient record sections"
+        className="flex flex-wrap gap-2 border-b border-coax-border pb-2"
+      >
         <Button
           size="sm"
-          role="tab"
-          aria-selected={tab === "overview"}
+          aria-pressed={tab === "overview"}
           variant={tab === "overview" ? "primary" : "ghost"}
           onClick={() => setTab("overview")}
         >
@@ -335,8 +284,7 @@ export default function PatientDetailPage() {
         </Button>
         <Button
           size="sm"
-          role="tab"
-          aria-selected={tab === "appointments"}
+          aria-pressed={tab === "appointments"}
           variant={tab === "appointments" ? "primary" : "ghost"}
           onClick={() => setTab("appointments")}
         >
@@ -345,8 +293,7 @@ export default function PatientDetailPage() {
         {canReadClinical && (
           <Button
             size="sm"
-            role="tab"
-            aria-selected={tab === "clinical"}
+            aria-pressed={tab === "clinical"}
             variant={tab === "clinical" ? "primary" : "ghost"}
             onClick={() => setTab("clinical")}
           >
@@ -435,32 +382,32 @@ export default function PatientDetailPage() {
             <>
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">Address</dt>
-                  <dd className="text-slate-900">
+                  <dt className="text-xs font-medium text-coax-subtle">Address</dt>
+                  <dd className="text-coax-text">
                     {patient.address ?? "Not provided"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">
+                  <dt className="text-xs font-medium text-coax-subtle">
                     Emergency Contact
                   </dt>
-                  <dd className="text-slate-900">
+                  <dd className="text-coax-text">
                     {patient.emergency_contact ?? "Not provided"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">
+                  <dt className="text-xs font-medium text-coax-subtle">
                     Medical Conditions
                   </dt>
-                  <dd className="text-slate-900">
+                  <dd className="text-coax-text">
                     {patient.medical_conditions ?? "None recorded"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-slate-500">
+                  <dt className="text-xs font-medium text-coax-subtle">
                     Allergies
                   </dt>
-                  <dd className="text-slate-900">
+                  <dd className="text-coax-text">
                     {patient.allergies ?? "None recorded"}
                   </dd>
                 </div>
@@ -485,7 +432,7 @@ export default function PatientDetailPage() {
               description="This patient has no recorded appointments at this clinic."
             />
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-coax-border">
               {appointments.map((appt) => {
                 const treatment = Array.isArray(appt.treatments)
                   ? appt.treatments[0]
@@ -496,14 +443,17 @@ export default function PatientDetailPage() {
                     className="flex items-center justify-between py-2.5 text-sm"
                   >
                     <div>
-                      <p className="font-medium text-slate-900">
+                      <p className="font-medium text-coax-text">
                         {treatment?.name ?? "Treatment"}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-coax-subtle">
                         {new Date(appt.starts_at).toLocaleString()}
                       </p>
                     </div>
-                    <StatusBadge label={appt.status} tone="info" />
+                    <StatusBadge
+                      label={appointmentStatusLabel(appt.status)}
+                      tone={appointmentStatusTone(appt.status)}
+                    />
                   </div>
                 );
               })}
@@ -573,9 +523,9 @@ export default function PatientDetailPage() {
                 {visits.map((visit) => (
                   <div
                     key={visit.id}
-                    className="rounded-lg border border-slate-200 p-4 text-sm"
+                    className="rounded-lg border border-coax-border p-4 text-sm"
                   >
-                    <p className="text-xs font-semibold text-slate-500">
+                    <p className="text-xs font-semibold text-coax-subtle">
                       {new Date(visit.visit_at).toLocaleString()} ·{" "}
                       {(visit.treatments_performed ?? []).join(", ") || "Visit"}
                     </p>

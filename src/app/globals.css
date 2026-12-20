@@ -1,14 +1,41 @@
 @import "tailwindcss";
 
 :root {
+  /* Brand */
   --coax-primary: #0f766e;
   --coax-primary-hover: #115e59;
   --coax-primary-tint: #f0fdfa;
   --coax-secondary: #0369a1;
+  --coax-secondary-hover: #075985;
+
+  /* Surfaces & neutrals */
   --coax-bg: #f8fafc;
   --coax-surface: #ffffff;
   --coax-border: #e2e8f0;
   --coax-border-input: #cbd5e1;
+  --coax-text: #0f172a;
+  --coax-text-muted: #475569;
+  --coax-text-subtle: #64748b;
+  --coax-disabled: #f1f5f9;
+
+  /* Semantic status (foreground, background, border) */
+  --coax-success: #047857;
+  --coax-success-bg: #ecfdf5;
+  --coax-success-border: #a7f3d0;
+  --coax-warning: #b45309;
+  --coax-warning-bg: #fffbeb;
+  --coax-warning-border: #fde68a;
+  --coax-danger: #be123c;
+  --coax-danger-hover: #9f1239;
+  --coax-danger-bg: #fff1f2;
+  --coax-danger-border: #fecdd3;
+  --coax-info: #0369a1;
+  --coax-info-bg: #f0f9ff;
+  --coax-info-border: #bae6fd;
+
+  --coax-overlay: rgba(15, 23, 42, 0.5);
+  --coax-scrim: rgba(15, 23, 42, 0.4);
+
   --clinic-primary: #0f766e;
 
   --motion-fast: 150ms;
@@ -18,9 +45,45 @@
   --motion-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/*
+ * Expose the approved token set (docs/ui-ux/07, 09) as Tailwind theme
+ * utilities: bg-coax-surface, text-coax-text, border-coax-border,
+ * ring-coax-primary, bg-coax-success-bg, etc.
+ */
+@theme inline {
+  --color-coax-primary: var(--coax-primary);
+  --color-coax-primary-hover: var(--coax-primary-hover);
+  --color-coax-primary-tint: var(--coax-primary-tint);
+  --color-coax-secondary: var(--coax-secondary);
+  --color-coax-secondary-hover: var(--coax-secondary-hover);
+  --color-coax-bg: var(--coax-bg);
+  --color-coax-surface: var(--coax-surface);
+  --color-coax-border: var(--coax-border);
+  --color-coax-border-input: var(--coax-border-input);
+  --color-coax-text: var(--coax-text);
+  --color-coax-muted: var(--coax-text-muted);
+  --color-coax-subtle: var(--coax-text-subtle);
+  --color-coax-disabled: var(--coax-disabled);
+  --color-coax-success: var(--coax-success);
+  --color-coax-success-bg: var(--coax-success-bg);
+  --color-coax-success-border: var(--coax-success-border);
+  --color-coax-warning: var(--coax-warning);
+  --color-coax-warning-bg: var(--coax-warning-bg);
+  --color-coax-warning-border: var(--coax-warning-border);
+  --color-coax-danger: var(--coax-danger);
+  --color-coax-danger-hover: var(--coax-danger-hover);
+  --color-coax-danger-bg: var(--coax-danger-bg);
+  --color-coax-danger-border: var(--coax-danger-border);
+  --color-coax-info: var(--coax-info);
+  --color-coax-info-bg: var(--coax-info-bg);
+  --color-coax-info-border: var(--coax-info-border);
+  --color-coax-overlay: var(--coax-overlay);
+  --color-coax-scrim: var(--coax-scrim);
+}
+
 body {
   background-color: var(--coax-bg);
-  color: #0f172a;
+  color: var(--coax-text);
 }
 
 @keyframes coaxFadeUp {

@@ -4,6 +4,18 @@ import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
+const httpUrlSchema = z
+  .string()
+  .url()
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "URL must start with http:// or https://");
+
 export const upsertTreatmentSchema = z.object({
   id: z.string().uuid().optional(),
   name: z.string().trim().min(2).max(120),
@@ -20,6 +32,19 @@ export const updateWebsiteConfigSchema = z.object({
   aboutText: z.string().trim().max(2000).optional(),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   fontFamily: z.string().trim().min(2).max(60).optional(),
+  // Restrict to http(s): zod's .url() also accepts javascript:/data: URLs,
+  // which must never be stored as logo/hero destinations on a public page.
+  logoUrl: httpUrlSchema.nullable().optional(),
+  heroImageUrl: httpUrlSchema.nullable().optional(),
+  // Bounded: at most 31 day-keys of short strings (the real data is a week).
+  openingHours: z
+    .record(z.string().max(40), z.string().max(200))
+    .refine((v) => Object.keys(v).length <= 31, {
+      message: "Opening hours supports at most 31 day entries.",
+    })
+    .optional()
+    .nullable(),
+  isPublished: z.boolean().optional(),
 });
 
 /**
@@ -47,7 +72,7 @@ export async function getPublicClinicWebsite(slug: string) {
       admin
         .from("clinic_website_configs")
         .select(
-          "hero_title, hero_subtitle, about_text, logo_url, hero_image_url, primary_color, font_family, opening_hours",
+          "hero_title, hero_subtitle, about_text, logo_url, hero_image_url, primary_color, font_family, opening_hours, is_published",
         )
         .eq("clinic_id", clinic.id)
         .eq("is_published", true)
@@ -93,6 +118,10 @@ export async function updateClinicWebsiteConfig(
       about_text: parsed.aboutText ?? null,
       ...(parsed.primaryColor ? { primary_color: parsed.primaryColor } : {}),
       ...(parsed.fontFamily ? { font_family: parsed.fontFamily } : {}),
+      ...(parsed.logoUrl !== undefined ? { logo_url: parsed.logoUrl } : {}),
+      ...(parsed.heroImageUrl !== undefined ? { hero_image_url: parsed.heroImageUrl } : {}),
+      ...(parsed.openingHours !== undefined ? { opening_hours: parsed.openingHours } : {}),
+      ...(parsed.isPublished !== undefined ? { is_published: parsed.isPublished } : {}),
     })
     .eq("clinic_id", clinicId)
     .select("*")

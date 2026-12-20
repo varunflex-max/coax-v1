@@ -3,13 +3,16 @@
 import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
 
 interface ScheduleRequestRow {
   id: string;
-  request_type: "leave" | "holiday" | "schedule_change";
+  // Mirrors the leave_request_type enum (migration 0001); there is no
+  // "holiday" value in the database, so it must not appear here.
+  request_type: "leave" | "schedule_change";
   starts_at: string;
   ends_at: string;
   reason: string | null;
@@ -32,6 +35,17 @@ interface DentistScheduleRow {
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const REQUEST_TYPE_LABEL: Record<ScheduleRequestRow["request_type"], string> = {
+  leave: "Leave",
+  schedule_change: "Schedule change",
+};
+
+const REQUEST_STATUS_LABEL: Record<ScheduleRequestRow["status"], string> = {
+  pending: "Pending review",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
 export default function AdminSchedulesPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
   const canApprove = hasClinicPermission(activeRoles, "schedule:manage");
@@ -49,6 +63,8 @@ export default function AdminSchedulesPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [pendingReject, setPendingReject] =
+    React.useState<ScheduleRequestRow | null>(null);
 
   const loadSchedules = React.useCallback(async () => {
     setLoading(true);
@@ -78,6 +94,10 @@ export default function AdminSchedulesPage() {
   async function handleSubmitRequest(e: React.FormEvent) {
     e.preventDefault();
     if (!startDate || !endDate) return;
+    if (endDate < startDate) {
+      setError("The last day must be on or after the first day.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -86,8 +106,10 @@ export default function AdminSchedulesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestType,
-          startsAt: new Date(`${startDate}T00:00:00Z`).toISOString(),
-          endsAt: new Date(`${endDate}T23:59:00Z`).toISOString(),
+          // Calendar dates in the clinic's timezone; the server resolves them
+          // against clinics.timezone so leave blocks the correct local day.
+          startDate,
+          endDate,
           reason: reason || undefined,
         }),
       });
@@ -97,6 +119,8 @@ export default function AdminSchedulesPage() {
         return;
       }
       setReason("");
+      setStartDate("");
+      setEndDate("");
       await loadSchedules();
     } catch {
       setError("Network error while submitting request. Please try again.");
@@ -133,12 +157,12 @@ export default function AdminSchedulesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Dentist Schedules &amp; Leave Requests
+        <h1 className="text-xl font-semibold text-coax-text">
+          Schedules &amp; leave
         </h1>
-        <p className="text-sm text-slate-600">
-          Dentists submit leave or schedule-change requests; authorized staff
-          approve or reject them.
+        <p className="mt-0.5 text-sm text-coax-muted">
+          Dentists request leave or a schedule change; whoever manages the
+          schedule approves or rejects it.
         </p>
       </div>
 
@@ -195,14 +219,14 @@ export default function AdminSchedulesPage() {
 
       <Card title="Dentist Weekly Schedules">
         {loading ? (
-          <p className="text-sm text-slate-500">Loading dentist schedules…</p>
+          <p className="text-sm text-coax-subtle">Loading dentist schedules…</p>
         ) : schedules.length === 0 ? (
           <EmptyState
             title="No weekly schedules configured"
             description="Dentist working hours will appear here once configured."
           />
         ) : (
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-coax-border">
             {schedules.map((s) => {
               const m = Array.isArray(s.clinic_memberships)
                 ? s.clinic_memberships[0]
@@ -218,7 +242,7 @@ export default function AdminSchedulesPage() {
                   className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
                 >
                   <div>
-                    <span className="font-medium text-slate-900">
+                    <span className="font-medium text-coax-text">
                       {p?.full_name ?? "Dentist"}
                     </span>{" "}
                     · {DAY_NAMES[s.day_of_week] ?? `Day ${s.day_of_week}`} (
@@ -237,14 +261,14 @@ export default function AdminSchedulesPage() {
 
       <Card title="Leave & Schedule Change Requests">
         {loading ? (
-          <p className="text-sm text-slate-500">Loading schedule requests…</p>
+          <p className="text-sm text-coax-subtle">Loading schedule requests…</p>
         ) : requests.length === 0 ? (
           <EmptyState
             title="No schedule requests"
             description="Dentist leave and schedule-change requests will appear here."
           />
         ) : (
-          <div className="divide-y divide-slate-200">
+          <div className="divide-y divide-coax-border">
             {requests.map((req) => {
               const member = Array.isArray(req.clinic_memberships)
                 ? req.clinic_memberships[0]
@@ -260,11 +284,11 @@ export default function AdminSchedulesPage() {
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
+                      <span className="text-sm font-semibold text-coax-text">
                         {profile?.full_name || "Clinic Dentist"}
                       </span>
                       <StatusBadge
-                        label={req.status}
+                        label={REQUEST_STATUS_LABEL[req.status] ?? req.status}
                         tone={
                           req.status === "approved"
                             ? "success"
@@ -274,10 +298,15 @@ export default function AdminSchedulesPage() {
                         }
                       />
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      {req.request_type} ·{" "}
+                    <p className="mt-0.5 text-xs text-coax-muted">
+                      {REQUEST_TYPE_LABEL[req.request_type] ?? req.request_type}
+                      <span className="mx-1.5 text-coax-muted">·</span>
                       {new Date(req.starts_at).toLocaleDateString()} to{" "}
-                      {new Date(req.ends_at).toLocaleDateString()}
+                      {new Date(
+                        // Stored as an exclusive end boundary at 24:00, so show
+                        // the last day the dentist is actually away.
+                        new Date(req.ends_at).getTime() - 60_000,
+                      ).toLocaleDateString()}
                       {req.reason ? ` — ${req.reason}` : ""}
                     </p>
                   </div>
@@ -287,7 +316,7 @@ export default function AdminSchedulesPage() {
                       <Button
                         size="sm"
                         disabled={busy}
-                        onClick={() => handleDecision(req.id, "approved")}
+                        onClick={() => void handleDecision(req.id, "approved")}
                       >
                         Approve
                       </Button>
@@ -295,7 +324,7 @@ export default function AdminSchedulesPage() {
                         size="sm"
                         variant="danger"
                         disabled={busy}
-                        onClick={() => handleDecision(req.id, "rejected")}
+                        onClick={() => setPendingReject(req)}
                       >
                         Reject
                       </Button>
@@ -307,6 +336,21 @@ export default function AdminSchedulesPage() {
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={pendingReject !== null}
+        title="Reject this request?"
+        description="Rejecting closes the request. The dentist will not be blocked out for these dates, and cannot reopen the same request."
+        confirmLabel="Reject request"
+        confirmVariant="danger"
+        onCancel={() => setPendingReject(null)}
+        onConfirm={() => {
+          if (!pendingReject) return;
+          const { id } = pendingReject;
+          setPendingReject(null);
+          void handleDecision(id, "rejected");
+        }}
+      />
     </div>
   );
 }

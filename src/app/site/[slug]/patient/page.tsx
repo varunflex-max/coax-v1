@@ -127,12 +127,12 @@ export default function PatientPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-coax-bg">
+      <header className="border-b border-coax-border bg-coax-surface">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
           <Link
             href={`/site/${slug}`}
-            className="text-sm font-medium text-teal-700 hover:underline"
+            className="text-sm font-medium text-coax-primary hover:underline"
           >
             ← Back to {slug}.coax.com
           </Link>
@@ -146,8 +146,8 @@ export default function PatientPortalPage() {
 
       <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Patient Portal</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <h1 className="text-2xl font-bold text-coax-text">Patient Portal</h1>
+          <p className="mt-1 text-sm text-coax-muted">
             Optional patient account to view upcoming appointments and cancel if
             needed.
           </p>
@@ -186,7 +186,7 @@ export default function PatientPortalPage() {
             action={
               <Link
                 href={`/site/${slug}/book`}
-                className="rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white"
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-coax-primary px-4 py-2 text-sm font-medium text-white"
               >
                 Book Appointment
               </Link>
@@ -194,7 +194,7 @@ export default function PatientPortalPage() {
           />
         ) : (
           <Card title={`Upcoming Appointments (${userEmail})`}>
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-coax-border">
               {appointments.map((appt) => {
                 const treatment = Array.isArray(appt.treatments)
                   ? appt.treatments[0]
@@ -212,10 +212,10 @@ export default function PatientPortalPage() {
                     className="flex flex-wrap items-center justify-between gap-4 py-3"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
+                      <p className="text-sm font-semibold text-coax-text">
                         {treatment?.name ?? "Appointment"}
                       </p>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-coax-muted">
                         {new Date(appt.starts_at).toLocaleString()} ·{" "}
                         {dentistProfile?.full_name ?? "Dentist to be assigned"}
                       </p>

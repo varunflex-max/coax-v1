@@ -6,13 +6,12 @@ import {
   redeemStaffCodeSchema,
 } from "@/modules/staff/service";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
+import { assertSameOrigin, getClientIp } from "@/server/http/request";
 import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET(request: NextRequest) {
   try {
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "anonymous";
+    const ip = getClientIp(request);
     await checkRateLimit(`staff-verify:${ip}`, 20, 60_000);
     const rawCode = request.nextUrl.searchParams.get("code") ?? "";
     const parsed = redeemStaffCodeSchema.parse({ code: rawCode });
@@ -52,16 +51,25 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/onboarding/staff",
+      method: "GET",
+    });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
+    assertSameOrigin(request);
+    const ip = getClientIp(request);
+    await checkRateLimit(`staff-redeem-ip:${ip}`, 20, 60_000);
     const body = await request.json();
     const membership = await redeemStaffRegistrationCode(body);
     return NextResponse.json({ ok: true, data: membership }, { status: 200 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/onboarding/staff",
+      method: "POST",
+    });
   }
 }

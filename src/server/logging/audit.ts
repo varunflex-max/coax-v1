@@ -31,3 +31,37 @@ export async function recordClinicAuditEvent(
     console.error("[audit] Failed to record clinic activity:", error.code);
   }
 }
+
+export type AccountSecurityEventType =
+  | "legal.accepted"
+  | "legal.consent_recorded"
+  | "step_up.granted"
+  | "step_up.failed"
+  | "email.verification_resent"
+  | "mfa.enrolled"
+  | "mfa.unenrolled";
+
+/**
+ * Records an account-level compliance or security event.
+ * Metadata must never contain passwords, tokens, secrets, or PHI.
+ */
+export async function recordAccountSecurityEvent(
+  supabase: SupabaseClient,
+  event: {
+    userId: string;
+    eventType: AccountSecurityEventType;
+    metadata?: Record<string, string | number | boolean | null>;
+  },
+): Promise<void> {
+  const { error } = await supabase.from("account_security_events").insert({
+    user_id: event.userId,
+    event_type: event.eventType,
+    metadata: event.metadata ?? {},
+  });
+  if (error) {
+    console.error(
+      "[audit] Failed to record account security event:",
+      error.code,
+    );
+  }
+}

@@ -9,7 +9,6 @@ const READINESS_TIMEOUT_MS = 2000;
  * and zero credential/internal error exposure.
  */
 export async function GET() {
-  const startedAt = Date.now();
   try {
     const admin = createSupabaseAdminClient();
 
@@ -18,29 +17,36 @@ export async function GET() {
       .select("id", { count: "exact", head: true })
       .limit(1);
 
-    const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Readiness timeout")), READINESS_TIMEOUT_MS),
-    );
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(
+        () => reject(new Error("Readiness timeout")),
+        READINESS_TIMEOUT_MS,
+      );
+    });
 
-    const result = await Promise.race([dbCheck, timeout]);
+    let result: Awaited<typeof dbCheck>;
+    try {
+      result = await Promise.race([dbCheck, timeoutPromise]);
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
     if (result.error) {
       return NextResponse.json(
         {
           ok: false,
           status: "degraded",
-          db: "unavailable",
           timestamp: new Date().toISOString(),
         },
         { status: 503, headers: { "Cache-Control": "no-store" } },
       );
     }
 
+    // Public readiness probe: do not disclose dependency topology or latency.
     return NextResponse.json(
       {
         ok: true,
         status: "ready",
-        db: "connected",
-        latencyMs: Date.now() - startedAt,
         timestamp: new Date().toISOString(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } },
@@ -50,7 +56,6 @@ export async function GET() {
       {
         ok: false,
         status: "degraded",
-        db: "unavailable",
         timestamp: new Date().toISOString(),
       },
       { status: 503, headers: { "Cache-Control": "no-store" } },

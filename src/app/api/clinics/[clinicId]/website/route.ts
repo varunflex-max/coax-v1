@@ -44,7 +44,10 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/website",
+      method: "GET",
+    });
   }
 }
 
@@ -59,7 +62,10 @@ export async function PATCH(
     const updated = await updateClinicWebsiteConfig(clinicId, body);
     return NextResponse.json({ ok: true, data: updated });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/website",
+      method: "PATCH",
+    });
   }
 }
 
@@ -74,6 +80,9 @@ export async function POST(
     const treatment = await upsertClinicTreatment(clinicId, body);
     return NextResponse.json({ ok: true, data: treatment }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/website",
+      method: "POST",
+    });
   }
 }

@@ -19,6 +19,9 @@ export async function PATCH(
     );
     return NextResponse.json({ ok: true, data: updated });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/appointments/[appointmentId]",
+      method: "PATCH",
+    });
   }
 }

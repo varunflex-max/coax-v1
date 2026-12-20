@@ -11,10 +11,14 @@ export async function POST(
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();
-    const ip = request.headers.get("x-forwarded-for") ?? "local";
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
     const appointment = await createPublicClinicBooking(clinicId, body, ip);
     return NextResponse.json({ ok: true, data: appointment }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/bookings",
+      method: "POST",
+    });
   }
 }

@@ -5,6 +5,8 @@ import { uuidSchema } from "@/lib/validation/common";
 import { requireAuthenticatedUser } from "@/server/auth/session";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+import { assertDentistAvailableForWindow } from "@/modules/scheduling/service";
+import { assertSameOrigin } from "@/server/http/request";
 
 const portalActionSchema = z.object({
   appointmentId: z.string().uuid(),
@@ -17,7 +19,7 @@ const portalActionSchema = z.object({
 async function resolvePortalPatientIds(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   clinicId: string,
-  user: { id: string; email: string },
+  user: { id: string; email: string; emailConfirmed: boolean },
 ): Promise<string[]> {
   const { data: clinic } = await admin
     .from("clinics")
@@ -33,19 +35,30 @@ async function resolvePortalPatientIds(
     );
   }
 
+  // Email matching links a portal account to bookings made with that email.
+  // Only a CONFIRMED auth email may claim records this way: otherwise anyone
+  // could register with a victim's email (confirmation pending) and read or
+  // cancel their appointments. Explicit portal_user_id linkage, set by the
+  // clinic, always works.
+  const byUserQuery = admin
+    .from("patients")
+    .select("id")
+    .eq("clinic_id", clinicId)
+    .eq("portal_user_id", user.id)
+    .is("deleted_at", null);
+  const emptyResult = Promise.resolve({ data: [] as { id: string }[] });
+  const byEmailQuery = user.emailConfirmed
+    ? admin
+        .from("patients")
+        .select("id")
+        .eq("clinic_id", clinicId)
+        .eq("email", user.email.toLowerCase())
+        .is("deleted_at", null)
+    : emptyResult;
+
   const [{ data: byUser }, { data: byEmail }] = await Promise.all([
-    admin
-      .from("patients")
-      .select("id")
-      .eq("clinic_id", clinicId)
-      .eq("portal_user_id", user.id)
-      .is("deleted_at", null),
-    admin
-      .from("patients")
-      .select("id")
-      .eq("clinic_id", clinicId)
-      .eq("email", user.email.toLowerCase())
-      .is("deleted_at", null),
+    byUserQuery,
+    byEmailQuery,
   ]);
 
   const ids = new Set<string>();
@@ -83,7 +96,10 @@ export async function GET(
 
     return NextResponse.json({ ok: true, data: appointments ?? [] });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/portal",
+      method: "GET",
+    });
   }
 }
 
@@ -92,6 +108,7 @@ export async function PATCH(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const user = await requireAuthenticatedUser();
@@ -102,16 +119,61 @@ export async function PATCH(
       throw new AppError("FORBIDDEN", "No matching patient record found.");
     }
 
-    if (
-      parsed.action === "reschedule" &&
-      (!parsed.startsAt ||
-        !parsed.endsAt ||
-        new Date(parsed.endsAt) <= new Date(parsed.startsAt))
-    ) {
-      throw new AppError(
-        "VALIDATION_ERROR",
-        "Rescheduling requires a valid startsAt and endsAt window.",
-      );
+    let rescheduleWindow: { starts_at: string; ends_at: string } | undefined;
+    if (parsed.action === "reschedule") {
+      if (!parsed.startsAt) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Rescheduling requires a valid future start time.",
+        );
+      }
+      const nextStart = new Date(parsed.startsAt);
+      if (Number.isNaN(nextStart.getTime()) || nextStart.getTime() <= Date.now()) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Rescheduled appointment time must be in the future.",
+        );
+      }
+
+      const { data: existingAppt } = await admin
+        .from("appointments")
+        .select("starts_at, ends_at, dentist_membership_id")
+        .eq("id", parsed.appointmentId)
+        .eq("clinic_id", clinicId)
+        .in("patient_id", patientIds)
+        .in("status", ["requested", "confirmed", "rescheduled"])
+        .maybeSingle();
+
+      if (!existingAppt) {
+        throw new AppError(
+          "CONFLICT",
+          "Appointment not found or cannot be modified in its current status.",
+        );
+      }
+
+      const durationMs =
+        new Date(existingAppt.ends_at).getTime() -
+        new Date(existingAppt.starts_at).getTime();
+      rescheduleWindow = {
+        starts_at: nextStart.toISOString(),
+        ends_at: new Date(
+          nextStart.getTime() + Math.max(durationMs, 5 * 60_000),
+        ).toISOString(),
+      };
+
+      // The new time must be workable for the assigned dentist (working
+      // hours, approved leave, no confirmed clash). The DB exclusion
+      // constraint cannot enforce this here because the row lands in
+      // "rescheduled" status. Unassigned appointments are validated by
+      // staff when they confirm.
+      if (existingAppt.dentist_membership_id) {
+        await assertDentistAvailableForWindow(clinicId, {
+          dentistMembershipId: existingAppt.dentist_membership_id as string,
+          startsAt: rescheduleWindow.starts_at,
+          endsAt: rescheduleWindow.ends_at,
+          excludeAppointmentId: parsed.appointmentId,
+        });
+      }
     }
 
     const nextStatus = parsed.action === "cancel" ? "cancelled" : "rescheduled";
@@ -119,9 +181,7 @@ export async function PATCH(
       .from("appointments")
       .update({
         status: nextStatus,
-        ...(parsed.action === "reschedule"
-          ? { starts_at: parsed.startsAt, ends_at: parsed.endsAt }
-          : {}),
+        ...(rescheduleWindow ?? {}),
         ...(parsed.action === "cancel" && parsed.reason
           ? { cancellation_reason: parsed.reason }
           : {}),
@@ -132,6 +192,13 @@ export async function PATCH(
       .in("status", ["requested", "confirmed", "rescheduled"])
       .select("*")
       .maybeSingle();
+
+    if (error?.code === "23P01") {
+      throw new AppError(
+        "CONFLICT",
+        "That time slot conflicts with an existing appointment.",
+      );
+    }
 
     if (error || !data) {
       throw new AppError(
@@ -146,11 +213,16 @@ export async function PATCH(
       action: `appointment.patient_${parsed.action}`,
       entityType: "appointment",
       entityId: data.id,
-      summary: `Patient ${parsed.action}led appointment via portal`,
+      summary: `Patient ${
+        parsed.action === "cancel" ? "cancelled" : "rescheduled"
+      } appointment via portal`,
     });
 
     return NextResponse.json({ ok: true, data });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/portal",
+      method: "PATCH",
+    });
   }
 }

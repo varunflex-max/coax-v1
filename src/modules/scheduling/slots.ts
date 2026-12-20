@@ -17,8 +17,16 @@ export function formatMinutesAsTimeLabel(totalMinutes: number): string {
   return `${String(hours12).padStart(2, "0")}:${String(mins).padStart(2, "0")} ${period}`;
 }
 
-function overlaps(a: TimeWindow, b: TimeWindow): boolean {
+export function overlaps(a: TimeWindow, b: TimeWindow): boolean {
   return a.startMinutes < b.endMinutes && b.startMinutes < a.endMinutes;
+}
+
+/** True when `inner` lies entirely within `outer` (inclusive boundaries). */
+export function windowContains(outer: TimeWindow, inner: TimeWindow): boolean {
+  return (
+    inner.startMinutes >= outer.startMinutes &&
+    inner.endMinutes <= outer.endMinutes
+  );
 }
 
 /**

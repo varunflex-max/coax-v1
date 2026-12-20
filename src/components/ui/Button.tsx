@@ -8,19 +8,26 @@ export interface ButtonProps
   variant?: ButtonVariant;
   size?: ButtonSize;
   loading?: boolean;
+  /** React 19 passes `ref` through to the underlying button element. */
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary: "bg-teal-700 text-white hover:bg-teal-800 border border-transparent",
-  secondary: "bg-sky-700 text-white hover:bg-sky-800 border border-transparent",
+  primary:
+    "bg-coax-primary text-white hover:bg-coax-primary-hover border border-transparent",
+  secondary:
+    "bg-coax-secondary text-white hover:bg-coax-secondary-hover border border-transparent",
   outline:
-    "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50",
-  ghost: "bg-transparent text-slate-700 hover:bg-slate-100 border border-transparent",
-  danger: "bg-rose-700 text-white hover:bg-rose-800 border border-transparent",
+    "bg-coax-surface text-coax-text border border-coax-border-input hover:bg-coax-bg",
+  ghost:
+    "bg-transparent text-coax-muted hover:bg-coax-bg border border-transparent",
+  danger:
+    "bg-coax-danger text-white hover:bg-coax-danger-hover border border-transparent",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: "h-9 sm:h-8 px-3 text-xs",
+  // Mobile keeps a 44px minimum touch target; pointer devices can be tighter.
+  sm: "h-11 sm:h-8 px-3 text-xs",
   md: "h-11 sm:h-10 px-4 text-sm",
   lg: "h-12 sm:h-11 px-5 text-sm",
 };
@@ -39,7 +46,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {loading && (

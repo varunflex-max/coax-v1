@@ -1,4 +1,4 @@
-import { sendTransactionalEmail } from "@/lib/resend/client";
+import { sendTransactionalEmail } from "@/lib/brevo/client";
 import { withBoundedRetry } from "@/server/logging/api-logger";
 
 export interface EmailDeliveryStatus {
@@ -46,24 +46,6 @@ function escapeHtml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-}
-
-export function sendStaffInviteEmail(params: {
-  to: string;
-  clinicName: string;
-  boundRole: string;
-  registrationCode: string;
-  joinUrl: string;
-}) {
-  const safeClinic = escapeHtml(params.clinicName);
-  const safeRole = escapeHtml(params.boundRole);
-  const safeCode = escapeHtml(params.registrationCode);
-  const safeUrl = escapeHtml(params.joinUrl);
-  return dispatchEmail({
-    to: params.to,
-    subject: `You are invited to join ${params.clinicName} on COAX`,
-    html: `<p>You have been invited to join <strong>${safeClinic}</strong> as <strong>${safeRole}</strong>.</p><p>Use registration code: <code>${safeCode}</code> at <a href="${safeUrl}">${safeUrl}</a> (expires in 7 days).</p>`,
-  });
 }
 
 export function sendBookingLifecycleEmail(params: {

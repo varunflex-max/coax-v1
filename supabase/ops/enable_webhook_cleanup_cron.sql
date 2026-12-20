@@ -1,0 +1,25 @@
+-- COAX V1 operational SQL: webhook_events 90-day TTL cleanup
+--
+-- Run in the Supabase SQL editor only after verifying that pg_cron is
+-- available in Database -> Extensions / Cron for the target project.
+-- This file is an operational runbook script, not a schema migration.
+--
+-- 1. Verify availability:
+--    SELECT extname FROM pg_extension WHERE extname = 'pg_cron';
+--    SELECT jobname, schedule, command FROM cron.job;
+--
+-- 2. Schedule the existing cleanup function daily at 03:00 UTC:
+--    SELECT cron.schedule(
+--      'coax-webhook-events-cleanup',
+--      '0 3 * * *',
+--      'SELECT public.cleanup_webhook_events();'
+--    );
+--
+-- 3. Verify:
+--    SELECT jobid, jobname, schedule, active FROM cron.job
+--    WHERE jobname = 'coax-webhook-events-cleanup';
+--
+-- To remove the schedule:
+--    SELECT cron.unschedule('coax-webhook-events-cleanup');
+--
+-- Do not place CRON_SECRET or other application secrets in a pg_cron HTTP job.

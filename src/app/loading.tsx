@@ -7,9 +7,9 @@ export default function Loading() {
     >
       <span
         aria-hidden="true"
-        className="h-6 w-6 animate-spin rounded-full border-2 border-teal-700 border-t-transparent"
+        className="h-6 w-6 animate-spin rounded-full border-2 border-coax-primary border-t-transparent"
       />
-      <p className="text-sm font-medium text-slate-600">Loading COAX…</p>
+      <p className="text-sm font-medium text-coax-muted">Loading COAX…</p>
     </div>
   );
 }

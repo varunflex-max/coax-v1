@@ -6,6 +6,7 @@ import {
   revokeStaffRegistrationCode,
 } from "@/modules/staff/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
+import { assertSameOrigin } from "@/server/http/request";
 import { toErrorResponse } from "@/server/errors/app-error";
 
 export async function GET(
@@ -40,7 +41,10 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/staff",
+      method: "GET",
+    });
   }
 }
 
@@ -49,13 +53,17 @@ export async function POST(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();
     const created = await generateStaffRegistrationCode(clinicId, body);
     return NextResponse.json({ ok: true, data: created }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/staff",
+      method: "POST",
+    });
   }
 }
 
@@ -64,12 +72,16 @@ export async function DELETE(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const codeId = uuidSchema.parse(request.nextUrl.searchParams.get("codeId"));
     await revokeStaffRegistrationCode(clinicId, codeId);
     return NextResponse.json({ ok: true, data: { revoked: true } });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/staff",
+      method: "DELETE",
+    });
   }
 }

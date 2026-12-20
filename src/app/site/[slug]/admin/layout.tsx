@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AdminShell } from "@/components/layouts/AdminShell";
-import { OfflineProvider } from "@/components/offline/OfflineProvider";
-import { OfflineStatusBanner } from "@/components/offline/OfflineStatusBanner";
 import { Alert, Card } from "@/components/ui/Primitives";
 import { resolveClinicAdminPageContext } from "@/server/authorization/page-context";
 
@@ -35,11 +33,11 @@ export default async function ClinicAdminLayout({
           <div className="mt-4 flex gap-3 text-sm">
             <Link
               href="/onboarding/staff"
-              className="font-medium text-teal-700 hover:underline"
+              className="font-medium text-coax-primary hover:underline"
             >
               Join Clinic with Staff Code →
             </Link>
-            <Link href="/" className="text-slate-600 hover:underline">
+            <Link href="/" className="text-coax-muted hover:underline">
               Back to COAX Home
             </Link>
           </div>
@@ -60,7 +58,7 @@ export default async function ClinicAdminLayout({
           <div className="mt-4 flex gap-3 text-sm">
             <Link
               href="/onboarding/owner"
-              className="font-medium text-teal-700 hover:underline"
+              className="font-medium text-coax-primary hover:underline"
             >
               Manage Subscription →
             </Link>
@@ -71,20 +69,14 @@ export default async function ClinicAdminLayout({
   }
 
   return (
-    <OfflineProvider
-      userId={access.user.id}
-      clinicId={access.clinic.id}
-      clinicSlug={access.clinic.slug}
+    <AdminShell
+      clinic={access.clinic}
+      userClinics={access.userClinics}
+      activeRoles={access.activeRoles}
+      userEmail={access.user.email}
+      subscriptionIssue={access.subscriptionIssue}
     >
-      <AdminShell
-        clinic={access.clinic}
-        userClinics={access.userClinics}
-        activeRoles={access.activeRoles}
-        userEmail={access.user.email}
-      >
-        <OfflineStatusBanner />
-        {children}
-      </AdminShell>
-    </OfflineProvider>
+      {children}
+    </AdminShell>
   );
 }

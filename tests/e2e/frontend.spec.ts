@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("COAX V1 Stage 6 frontend journeys", () => {
-  test("staff onboarding verifies role-bound code and rejects invalid code", async ({
+  test("staff onboarding rejects a code that is not a live issued code", async ({
     page,
   }) => {
-    await page.goto("/onboarding/staff");
+    await page.goto("/onboarding/staff", { waitUntil: "domcontentloaded" });
 
     await page.getByLabel(/Staff Email/i).fill("new.dentist@example.com");
     await page.getByLabel(/Registration Code/i).fill("INVALID-CODE");
@@ -13,9 +13,14 @@ test.describe("COAX V1 Stage 6 frontend journeys", () => {
       page.getByText(/invalid, expired, or already used/i),
     ).toBeVisible();
 
+    // No demo/preview codes exist in production: a formerly-demo code must
+    // not verify or fake-join without a real issued code in the database.
     await page.getByLabel(/Registration Code/i).fill("COAX-DENT-84F2");
     await page.getByRole("button", { name: /Verify Registration Code/i }).click();
-    await expect(page.getByText(/Bound Role: dentist/i)).toBeVisible();
+    await expect(
+      page.getByText(/invalid, expired, or already used/i),
+    ).toBeVisible();
+    await expect(page.getByText(/Bound Role:/i)).toHaveCount(0);
   });
 
   test("public clinic site and instant vs approval booking work", async ({

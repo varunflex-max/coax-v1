@@ -1,17 +1,41 @@
 import { z } from "zod";
 import { clinicSlugSchema } from "@/lib/validation/common";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseAdminClient,
+  createSupabaseServerClient,
+} from "@/lib/supabase/server";
 import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
 import { isTrialExpired } from "@/modules/subscriptions/service";
-import { requireAuthenticatedUser } from "@/server/auth/session";
-import { requireClinicPermission } from "@/server/authorization/rbac";
+import {
+  requireAuthenticatedUser,
+  requireVerifiedUser,
+} from "@/server/auth/session";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+
+/** True when `timeZone` is an IANA zone Intl can resolve (e.g. "Asia/Kolkata"). */
+export function isValidIanaTimeZone(timeZone: string): boolean {
+  try {
+    Intl.DateTimeFormat("en", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const registerClinicSchema = z.object({
   name: z.string().trim().min(3).max(100),
   slug: clinicSlugSchema,
-  timezone: z.string().trim().min(2).max(64).default("UTC"),
+  // An unresolvable timezone string would silently corrupt every later
+  // clinic-local time computation (slots, leave, reminders), so reject it
+  // at registration instead of storing it.
+  timezone: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .refine(isValidIanaTimeZone, "Timezone must be a valid IANA timezone (e.g. Asia/Kolkata).")
+    .default("UTC"),
   phone: z.string().trim().max(40).optional(),
   email: z.string().email().optional(),
   address: z.string().trim().max(240).optional(),
@@ -24,7 +48,7 @@ export const registerClinicSchema = z.object({
  */
 export async function registerOwnerClinic(input: unknown) {
   const parsed = registerClinicSchema.parse(input);
-  const user = await requireAuthenticatedUser();
+  const user = await requireVerifiedUser();
   const supabase = await createSupabaseServerClient();
 
   const { data: subscription, error: subError } = await supabase
@@ -95,6 +119,21 @@ export async function registerOwnerClinic(input: unknown) {
     throw new AppError("INTERNAL_ERROR", "Unable to register clinic.");
   }
 
+  // Clinic + membership + website config are three writes with no shared
+  // transaction. If a later write fails, delete the half-created clinic
+  // (FK cascades clean up membership/config rows) so the owner does not
+  // permanently lose a clinic_limit slot to an orphan tenant.
+  const rollbackClinic = async () => {
+    try {
+      await createSupabaseAdminClient()
+        .from("clinics")
+        .delete()
+        .eq("id", clinic.id);
+    } catch {
+      // Best effort; support can remove the orphan by clinic id.
+    }
+  };
+
   const roles = parsed.alsoDentist ? ["owner", "dentist"] : ["owner"];
   const { error: membershipError } = await supabase
     .from("clinic_memberships")
@@ -106,6 +145,7 @@ export async function registerOwnerClinic(input: unknown) {
     });
 
   if (membershipError) {
+    await rollbackClinic();
     throw new AppError(
       "INTERNAL_ERROR",
       "Clinic was created, but failed to assign owner membership.",
@@ -122,6 +162,7 @@ export async function registerOwnerClinic(input: unknown) {
     });
 
   if (websiteError) {
+    await rollbackClinic();
     throw new AppError(
       "INTERNAL_ERROR",
       "Clinic was created, but failed to initialize website configuration.",
@@ -155,39 +196,4 @@ export async function listUserClinics() {
   }
 
   return data ?? [];
-}
-
-export async function updateClinicSettings(
-  clinicId: string,
-  input: { name?: string; timezone?: string; phone?: string; address?: string },
-) {
-  const ctx = await requireClinicPermission(clinicId, "clinic:settings");
-  const supabase = await createSupabaseServerClient();
-
-  const { data, error } = await supabase
-    .from("clinics")
-    .update({
-      ...(input.name ? { name: input.name } : {}),
-      ...(input.timezone ? { timezone: input.timezone } : {}),
-      ...(input.phone !== undefined ? { phone: input.phone } : {}),
-      ...(input.address !== undefined ? { address: input.address } : {}),
-    })
-    .eq("id", clinicId)
-    .select("*")
-    .single();
-
-  if (error || !data) {
-    throw new AppError("INTERNAL_ERROR", "Failed to update clinic settings.");
-  }
-
-  await recordClinicAuditEvent(supabase, {
-    clinicId,
-    actorUserId: ctx.user.id,
-    action: "clinic.updated",
-    entityType: "clinic",
-    entityId: clinicId,
-    summary: "Updated clinic profile & settings",
-  });
-
-  return data;
 }

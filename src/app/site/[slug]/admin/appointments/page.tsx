@@ -2,10 +2,16 @@
 
 import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
-import { useOfflineContext } from "@/components/offline/OfflineProvider";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/FormControls";
-import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import {
+  appointmentStatusLabel,
+  appointmentStatusTone,
+  isOpenAppointmentStatus,
+  relationName,
+} from "@/lib/appointments/status-display";
 import { hasClinicPermission } from "@/lib/auth/roles";
 
 interface AppointmentRow {
@@ -17,8 +23,14 @@ interface AppointmentRow {
   patients?: { full_name?: string } | { full_name?: string }[];
   treatments?: { name?: string } | { name?: string }[];
   clinic_memberships?:
-    | { id?: string; profiles?: { full_name?: string } | { full_name?: string }[] }
-    | { id?: string; profiles?: { full_name?: string } | { full_name?: string }[] }[];
+    | {
+        id?: string;
+        profiles?: { full_name?: string } | { full_name?: string }[];
+      }
+    | {
+        id?: string;
+        profiles?: { full_name?: string } | { full_name?: string }[];
+      }[];
 }
 
 interface DentistOption {
@@ -26,27 +38,102 @@ interface DentistOption {
   profiles?: { full_name?: string } | { full_name?: string }[];
 }
 
+type WritableStatus = "confirmed" | "checked_in" | "completed" | "cancelled";
+
+function appointmentPatient(appt: AppointmentRow): string {
+  return relationName(appt.patients, "Unnamed patient");
+}
+
+function appointmentTreatment(appt: AppointmentRow): string {
+  return relationName(appt.treatments, "Treatment");
+}
+
+function appointmentDentist(appt: AppointmentRow): string {
+  const membership = Array.isArray(appt.clinic_memberships)
+    ? appt.clinic_memberships[0]
+    : appt.clinic_memberships;
+  if (!membership) return "Unassigned";
+  const profile = Array.isArray(membership.profiles)
+    ? membership.profiles[0]
+    : membership.profiles;
+  return profile?.full_name || "Unassigned";
+}
+
+function dayStart(date: Date): number {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+}
+
+function dayLabel(date: Date): string {
+  const today = dayStart(new Date());
+  const target = dayStart(date);
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (target === today) return "Today";
+  if (target === today + dayMs) return "Tomorrow";
+  if (target === today - dayMs) return "Yesterday";
+  return date.toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function timeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+interface DayGroup {
+  key: string;
+  label: string;
+  date: Date;
+  rows: AppointmentRow[];
+}
+
+function groupByDay(rows: AppointmentRow[]): DayGroup[] {
+  const groups = new Map<string, DayGroup>();
+  for (const row of rows) {
+    const date = new Date(row.starts_at);
+    const start = dayStart(date);
+    const key = String(start);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.rows.push(row);
+    } else {
+      groups.set(key, { key, label: dayLabel(date), date, rows: [row] });
+    }
+  }
+  return Array.from(groups.values()).sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
 export default function AdminAppointmentsPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
-  const { networkStatus, saveScheduleSnapshot, getScheduleSnapshot } =
-    useOfflineContext();
   const canWrite = hasClinicPermission(activeRoles, "appointments:write");
 
   const [appointments, setAppointments] = React.useState<AppointmentRow[]>([]);
   const [dentists, setDentists] = React.useState<DentistOption[]>([]);
   const [statusFilter, setStatusFilter] = React.useState("all");
-  const [assignDentist, setAssignDentist] = React.useState<Record<string, string>>({});
+  const [assignDentist, setAssignDentist] = React.useState<
+    Record<string, string>
+  >({});
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [cachedNotice, setCachedNotice] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
-
-  const todayYmd = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const [pendingCancel, setPendingCancel] = React.useState<{
+    id: string;
+    patient: string;
+  } | null>(null);
 
   const loadAppointments = React.useCallback(async () => {
     setLoading(true);
     setError(null);
-    setCachedNotice(null);
+    setNotice(null);
     try {
       const res = await fetch(`/api/clinics/${clinic.id}/appointments`, {
         cache: "no-store",
@@ -56,77 +143,37 @@ export default function AdminAppointmentsPage() {
         setError(json.error?.message ?? "Unable to load appointments.");
         return;
       }
-      const rows = (json.data.appointments ?? []) as AppointmentRow[];
+      // The API returns { data: rows, pagination } for appointments.
+      const rows = (json.data.appointments?.data ?? []) as AppointmentRow[];
       setAppointments(rows);
       setDentists(json.data.dentists ?? []);
-
-      const snapshotItems = rows.map((a) => {
-        const patient = Array.isArray(a.patients) ? a.patients[0] : a.patients;
-        const treatment = Array.isArray(a.treatments)
-          ? a.treatments[0]
-          : a.treatments;
-        const membership = Array.isArray(a.clinic_memberships)
-          ? a.clinic_memberships[0]
-          : a.clinic_memberships;
-        const dentistProfile = membership?.profiles
-          ? Array.isArray(membership.profiles)
-            ? membership.profiles[0]
-            : membership.profiles
-          : undefined;
-        return {
-          id: a.id,
-          starts_at: a.starts_at,
-          status: a.status,
-          booking_type: a.booking_type,
-          patientName: patient?.full_name ?? "Patient",
-          dentistName: dentistProfile?.full_name ?? "Unassigned",
-          treatmentName: treatment?.name ?? "Treatment",
-        };
-      });
-      await saveScheduleSnapshot(todayYmd, snapshotItems);
     } catch {
-      const cached = await getScheduleSnapshot(todayYmd);
-      if (cached) {
-        setAppointments(
-          cached.appointments.map((item) => ({
-            id: item.id,
-            booking_type: item.booking_type ?? "instant",
-            starts_at: item.starts_at,
-            status: item.status,
-            dentist_membership_id: null,
-            patients: { full_name: item.patientName },
-            treatments: { name: item.treatmentName },
-            clinic_memberships: { profiles: { full_name: item.dentistName } },
-          })),
-        );
-        setCachedNotice(
-          `Showing cached schedule snapshot from ${new Date(cached.lastSyncedAt).toLocaleString()}. Appointment status changes are unavailable while offline.`,
-        );
-      } else {
-        setError("Unable to load appointments while offline (no cached snapshot).");
-      }
+      setError("Unable to load appointments.");
     } finally {
       setLoading(false);
     }
-  }, [clinic.id, todayYmd, saveScheduleSnapshot, getScheduleSnapshot]);
+  }, [clinic.id]);
 
   React.useEffect(() => {
     void loadAppointments();
   }, [loadAppointments]);
 
-  const filtered = appointments.filter(
-    (a) => statusFilter === "all" || a.status === statusFilter,
+  const filtered = React.useMemo(
+    () =>
+      appointments.filter(
+        (a) => statusFilter === "all" || a.status === statusFilter,
+      ),
+    [appointments, statusFilter],
   );
 
-  async function updateStatus(
-    appointmentId: string,
-    status: "confirmed" | "checked_in" | "completed" | "cancelled",
-  ) {
-    if (networkStatus === "offline") {
-      setError("Appointment status changes are unavailable while offline.");
-      return;
-    }
+  const grouped = React.useMemo(() => groupByDay(filtered), [filtered]);
+  const pendingCount = appointments.filter(
+    (a) => a.status === "requested",
+  ).length;
+
+  async function updateStatus(appointmentId: string, status: WritableStatus) {
     setError(null);
+    setNotice(null);
     setBusyId(appointmentId);
     try {
       const res = await fetch(
@@ -136,48 +183,133 @@ export default function AdminAppointmentsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             status,
-            ...(status === "confirmed" && assignDentist[appointmentId]
-              ? { dentistMembershipId: assignDentist[appointmentId] }
+            // The <select> displays the first dentist by default, but that
+            // choice only lands in state after an onChange. Fall back to the
+            // displayed dentist so approving actually assigns one.
+            ...(status === "confirmed" &&
+            (assignDentist[appointmentId] ?? dentists[0]?.id)
+              ? {
+                  dentistMembershipId:
+                    assignDentist[appointmentId] ?? dentists[0]?.id,
+                }
               : {}),
           }),
         },
       );
       const json = await res.json();
       if (!json.ok) {
-        setError(json.error?.message ?? "Unable to update appointment.");
+        setError(json.error?.message ?? "Unable to update this appointment.");
         return;
       }
+      setNotice(
+        status === "cancelled"
+          ? "Appointment cancelled."
+          : `Appointment marked ${appointmentStatusLabel(status).toLowerCase()}.`,
+      );
       await loadAppointments();
     } catch {
-      setError("Network error while updating appointment. Please try again.");
+      setError("Network error while updating the appointment. Try again.");
     } finally {
       setBusyId(null);
     }
   }
 
+  function actionsFor(appt: AppointmentRow, patient: string) {
+    if (!canWrite) return null;
+    const disabled = busyId === appt.id;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {appt.status === "requested" && dentists.length > 0 && (
+          <label className="sr-only" htmlFor={`dentist-${appt.id}`}>
+            Assign a dentist for {patient}
+          </label>
+        )}
+        {appt.status === "requested" && dentists.length > 0 && (
+          <select
+            id={`dentist-${appt.id}`}
+            value={assignDentist[appt.id] ?? dentists[0]?.id ?? ""}
+            onChange={(e) =>
+              setAssignDentist((prev) => ({
+                ...prev,
+                [appt.id]: e.target.value,
+              }))
+            }
+            className="h-11 rounded-md border border-coax-border-input bg-coax-surface px-2 text-xs text-coax-text focus:outline-none focus:ring-2 focus:ring-coax-primary sm:h-9"
+          >
+            {dentists.map((d) => {
+              const p = Array.isArray(d.profiles) ? d.profiles[0] : d.profiles;
+              return (
+                <option key={d.id} value={d.id}>
+                  {p?.full_name || "Dentist"}
+                </option>
+              );
+            })}
+          </select>
+        )}
+        {appt.status === "requested" && (
+          <Button
+            size="sm"
+            disabled={disabled}
+            onClick={() => updateStatus(appt.id, "confirmed")}
+          >
+            Approve
+          </Button>
+        )}
+        {appt.status === "confirmed" && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => updateStatus(appt.id, "checked_in")}
+          >
+            Check in
+          </Button>
+        )}
+        {appt.status === "checked_in" && (
+          <Button
+            size="sm"
+            disabled={disabled}
+            onClick={() => updateStatus(appt.id, "completed")}
+          >
+            Complete
+          </Button>
+        )}
+        {isOpenAppointmentStatus(appt.status) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() => setPendingCancel({ id: appt.id, patient })}
+          >
+            Cancel
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Appointments &amp; Booking Queue
-          </h1>
-          <p className="text-sm text-slate-600">
-            Review approval-based requests, assign dentists, and track visit
-            statuses.
+          <h1 className="text-xl font-semibold text-coax-text">Appointments</h1>
+          <p className="mt-0.5 text-sm text-coax-muted">
+            {pendingCount > 0
+              ? `${pendingCount} request${pendingCount === 1 ? "" : "s"} waiting for approval.`
+              : "No requests waiting for approval."}
           </p>
         </div>
         <div className="w-52">
           <Select
             id="appt-filter"
-            label="Filter Status"
+            label="Status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             options={[
-              { value: "all", label: "All Statuses" },
-              { value: "requested", label: "Requested" },
+              { value: "all", label: "All statuses" },
+              { value: "requested", label: "Awaiting approval" },
               { value: "confirmed", label: "Confirmed" },
-              { value: "checked_in", label: "Checked In" },
+              { value: "checked_in", label: "Checked in" },
               { value: "completed", label: "Completed" },
               { value: "cancelled", label: "Cancelled" },
             ]}
@@ -185,140 +317,147 @@ export default function AdminAppointmentsPage() {
         </div>
       </div>
 
-      {cachedNotice && <Alert tone="warning">{cachedNotice}</Alert>}
+      {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
 
-      <Card title="Clinic Appointments">
-        {loading ? (
-          <p className="text-sm text-slate-500">Loading appointments…</p>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            title="No appointments found"
-            description="No clinic appointments match this filter."
-          />
-        ) : (
-          <div className="divide-y divide-slate-200">
-            {filtered.map((appt) => {
-              const patient = Array.isArray(appt.patients)
-                ? appt.patients[0]
-                : appt.patients;
-              const treatment = Array.isArray(appt.treatments)
-                ? appt.treatments[0]
-                : appt.treatments;
-              const membership = Array.isArray(appt.clinic_memberships)
-                ? appt.clinic_memberships[0]
-                : appt.clinic_memberships;
-              const dentistProfile = Array.isArray(membership?.profiles)
-                ? membership?.profiles[0]
-                : membership?.profiles;
+      {loading ? (
+        <div className="space-y-2" role="status" aria-label="Loading appointments">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-16 animate-pulse rounded-lg border border-coax-border bg-coax-surface" />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No appointments match this view"
+          description="New website bookings appear here as requests. Clear the status filter to see everything."
+          action={
+            statusFilter !== "all" ? (
+              <Button variant="outline" size="sm" onClick={() => setStatusFilter("all")}>
+                Clear filter
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-6">
+          {grouped.map((group) => (
+            <section key={group.key} aria-label={group.label}>
+              <div className="mb-2 flex items-baseline justify-between">
+                <h2 className="text-sm font-semibold text-coax-text">
+                  {group.label}
+                  <span className="ml-2 font-normal text-coax-subtle">
+                    {group.date.toLocaleDateString(undefined, {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </span>
+                </h2>
+                <span className="text-xs text-coax-subtle">
+                  {group.rows.length} appointment
+                  {group.rows.length === 1 ? "" : "s"}
+                </span>
+              </div>
 
-              return (
-                <div
-                  key={appt.id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-3.5"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
-                        {patient?.full_name ?? "Patient"}
-                      </span>
-                      <StatusBadge
-                        label={appt.booking_type}
-                        tone={appt.booking_type === "instant" ? "info" : "warning"}
-                      />
-                      <StatusBadge
-                        label={appt.status}
-                        tone={
-                          appt.status === "confirmed" || appt.status === "completed"
-                            ? "success"
-                            : appt.status === "requested"
-                              ? "warning"
-                              : appt.status === "cancelled"
-                                ? "danger"
-                                : "info"
-                        }
-                      />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {treatment?.name ?? "Treatment"} ·{" "}
-                      {new Date(appt.starts_at).toLocaleString()} ·{" "}
-                      {dentistProfile?.full_name ?? "Unassigned"}
-                    </p>
-                  </div>
+              <div className="overflow-hidden rounded-lg border border-coax-border bg-coax-surface">
+                {/* Desktop: a real table so staff can scan a working day. */}
+                <table className="hidden w-full border-collapse text-sm md:table">
+                  <thead>
+                    <tr className="border-b border-coax-border bg-coax-bg text-left text-xs font-medium uppercase tracking-wide text-coax-subtle">
+                      <th className="w-24 px-4 py-2.5">Time</th>
+                      <th className="px-4 py-2.5">Patient</th>
+                      <th className="px-4 py-2.5">Treatment</th>
+                      <th className="px-4 py-2.5">Dentist</th>
+                      <th className="w-36 px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-coax-border">
+                    {group.rows.map((appt) => {
+                      const patient = appointmentPatient(appt);
+                      return (
+                        <tr key={appt.id} className="align-middle">
+                          <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums text-coax-text">
+                            {timeLabel(appt.starts_at)}
+                          </td>
+                          <td className="px-4 py-3 text-coax-text">{patient}</td>
+                          <td className="px-4 py-3 text-coax-muted">
+                            {appointmentTreatment(appt)}
+                          </td>
+                          <td className="px-4 py-3 text-coax-muted">
+                            {appointmentDentist(appt)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              label={appointmentStatusLabel(appt.status)}
+                              tone={appointmentStatusTone(appt.status)}
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end">
+                              {actionsFor(appt, patient)}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
 
-                  {canWrite && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {appt.status === "requested" && dentists.length > 0 && (
-                        <select
-                          aria-label={`Assign dentist for ${patient?.full_name ?? "patient"}`}
-                          value={assignDentist[appt.id] ?? dentists[0]!.id}
-                          onChange={(e) =>
-                            setAssignDentist((prev) => ({
-                              ...prev,
-                              [appt.id]: e.target.value,
-                            }))
-                          }
-                          className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs"
-                        >
-                          {dentists.map((d) => {
-                            const p = Array.isArray(d.profiles)
-                              ? d.profiles[0]
-                              : d.profiles;
-                            return (
-                              <option key={d.id} value={d.id}>
-                                {p?.full_name || "Dentist"}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      )}
-                      {appt.status === "requested" && (
-                        <Button
-                          size="sm"
-                          disabled={busyId === appt.id || networkStatus === "offline"}
-                          onClick={() => updateStatus(appt.id, "confirmed")}
-                        >
-                          Confirm
-                        </Button>
-                      )}
-                      {appt.status === "confirmed" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyId === appt.id || networkStatus === "offline"}
-                          onClick={() => updateStatus(appt.id, "checked_in")}
-                        >
-                          Check In
-                        </Button>
-                      )}
-                      {appt.status === "checked_in" && (
-                        <Button
-                          size="sm"
-                          disabled={busyId === appt.id || networkStatus === "offline"}
-                          onClick={() => updateStatus(appt.id, "completed")}
-                        >
-                          Complete
-                        </Button>
-                      )}
-                      {appt.status !== "cancelled" &&
-                        appt.status !== "completed" && (
-                          <Button
-                            size="sm"
-                            variant="danger"
-                            disabled={busyId === appt.id || networkStatus === "offline"}
-                            onClick={() => updateStatus(appt.id, "cancelled")}
-                          >
-                            Cancel
-                          </Button>
-                        )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
+                {/* Mobile: stacked rows keep every field readable without hiding actions. */}
+                <ul className="divide-y divide-coax-border md:hidden">
+                  {group.rows.map((appt) => {
+                    const patient = appointmentPatient(appt);
+                    return (
+                      <li key={appt.id} className="px-4 py-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-coax-text">
+                              <span className="tabular-nums">
+                                {timeLabel(appt.starts_at)}
+                              </span>
+                              <span className="mx-1.5 text-coax-muted">·</span>
+                              <span className="truncate">{patient}</span>
+                            </p>
+                            <p className="mt-0.5 text-xs text-coax-muted">
+                              {appointmentTreatment(appt)} ·{" "}
+                              {appointmentDentist(appt)}
+                            </p>
+                          </div>
+                          <StatusBadge
+                            label={appointmentStatusLabel(appt.status)}
+                            tone={appointmentStatusTone(appt.status)}
+                          />
+                        </div>
+                        <div className="mt-2.5">{actionsFor(appt, patient)}</div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pendingCancel !== null}
+        title="Cancel this appointment?"
+        description={
+          pendingCancel
+            ? `Cancelling removes ${pendingCancel.patient}'s booked slot. The patient is not notified automatically, so you may need to call them.`
+            : ""
+        }
+        confirmLabel="Cancel appointment"
+        confirmVariant="danger"
+        onCancel={() => setPendingCancel(null)}
+        onConfirm={() => {
+          if (!pendingCancel) return;
+          const { id } = pendingCancel;
+          setPendingCancel(null);
+          void updateStatus(id, "cancelled");
+        }}
+      />
     </div>
   );
 }

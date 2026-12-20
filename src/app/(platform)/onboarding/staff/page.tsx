@@ -7,13 +7,11 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormControls";
 import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { DEMO_INVITE_CODES } from "@/modules/fixtures";
 
 interface VerifiedInvite {
   clinicName: string;
   clinicSlug: string;
   boundRole: string;
-  isDemo: boolean;
 }
 
 export default function StaffOnboardingPage() {
@@ -48,19 +46,6 @@ export default function StaffOnboardingPage() {
     setJoined(false);
 
     const normalized = codeInput.trim().toUpperCase();
-    const demoMatch = DEMO_INVITE_CODES.find(
-      (c) => c.codePreview === normalized && c.status === "unused",
-    );
-
-    if (demoMatch) {
-      setVerified({
-        clinicName: "Bright Smile Dental Clinic",
-        clinicSlug: "brightsmile",
-        boundRole: demoMatch.boundRole,
-        isDemo: true,
-      });
-      return;
-    }
 
     setBusy(true);
     try {
@@ -77,9 +62,8 @@ export default function StaffOnboardingPage() {
       }
       setVerified({
         clinicName: json.data.clinicName,
-        clinicSlug: json.data.clinicSlug || "brightsmile",
+        clinicSlug: json.data.clinicSlug ?? "",
         boundRole: json.data.boundRole,
-        isDemo: false,
       });
     } catch {
       setError(
@@ -92,10 +76,6 @@ export default function StaffOnboardingPage() {
 
   async function handleConfirmJoin() {
     if (!verified) return;
-    if (verified.isDemo) {
-      setJoined(true);
-      return;
-    }
 
     setError(null);
     setBusy(true);
@@ -153,14 +133,14 @@ export default function StaffOnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-coax-bg">
       <AppHeader />
       <main className="mx-auto max-w-xl space-y-6 px-6 py-10">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-coax-text">
             Clinic Staff Registration
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-coax-muted">
             Join an existing clinic using the single-use registration code
             issued by your Clinic Owner or Manager.
           </p>
@@ -185,7 +165,7 @@ export default function StaffOnboardingPage() {
                 </p>
                 <Link
                   href={`/site/${verified.clinicSlug}/admin`}
-                  className="mt-2 inline-block font-semibold text-teal-800 underline"
+                  className="mt-2 inline-block font-semibold text-coax-primary underline"
                 >
                   Continue to Clinic Admin Portal →
                 </Link>
@@ -210,8 +190,7 @@ export default function StaffOnboardingPage() {
               required
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
-              placeholder="COAX-DENT-84F2"
-              hint="Demo preview codes: COAX-DENT-84F2 or COAX-ASST-19K7"
+              placeholder="Enter the code from your Clinic Owner or Manager"
             />
             <Button type="submit" variant="outline" className="w-full" disabled={busy}>
               Verify Registration Code
@@ -219,9 +198,9 @@ export default function StaffOnboardingPage() {
           </form>
 
           {verified && !joined && (
-            <div className="mt-5 space-y-3 rounded-lg border border-teal-200 bg-teal-50 p-4">
+            <div className="mt-5 space-y-3 rounded-lg border border-coax-border bg-coax-primary-tint p-4">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-slate-900">
+                <p className="text-sm font-semibold text-coax-text">
                   {verified.clinicName}
                 </p>
                 <StatusBadge
@@ -229,7 +208,7 @@ export default function StaffOnboardingPage() {
                   tone="info"
                 />
               </div>
-              {!verified.isDemo && !authUserEmail && (
+              {!authUserEmail && (
                 <div className="space-y-2">
                   <div className="flex gap-2">
                     <Button
@@ -265,10 +244,8 @@ export default function StaffOnboardingPage() {
                   />
                 </div>
               )}
-              <p className="text-xs text-slate-600">
-                {verified.isDemo
-                  ? "Read-only verification preview. Confirm to join this clinic with the assigned role."
-                  : "Confirm to join this clinic with the assigned role."}
+              <p className="text-xs text-coax-muted">
+                Confirm to join this clinic with the assigned role.
               </p>
               <Button
                 className="w-full"

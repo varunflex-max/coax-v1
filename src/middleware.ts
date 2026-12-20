@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { getPublicEnv } from "@/lib/env";
+import { getPublicEnv, getSupabaseCookieOptions } from "@/lib/env";
 
 /**
  * Extracts a clinic subdomain slug from the Host header when present.
@@ -53,6 +53,7 @@ export async function middleware(request: NextRequest) {
       env.NEXT_PUBLIC_SUPABASE_URL,
       env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
       {
+        cookieOptions: getSupabaseCookieOptions(),
         cookies: {
           getAll() {
             return request.cookies.getAll();
@@ -79,12 +80,25 @@ export async function middleware(request: NextRequest) {
     await supabase.auth.getUser();
   }
 
-  if (slug && !request.nextUrl.pathname.startsWith("/site/")) {
+  // Never rewrite API or framework paths: admin screens fetch /api/* from
+  // the subdomain origin, and /site/<slug>/api/* would 404 every call.
+  if (
+    slug &&
+    !request.nextUrl.pathname.startsWith("/site/") &&
+    !request.nextUrl.pathname.startsWith("/api/") &&
+    !request.nextUrl.pathname.startsWith("/_next/")
+  ) {
     const rewriteUrl = request.nextUrl.clone();
     rewriteUrl.pathname = `/site/${slug}${request.nextUrl.pathname}`;
     const rewriteResponse = NextResponse.rewrite(rewriteUrl, {
       headers: response.headers,
+      request: { headers: request.headers },
     });
+    // Carry refreshed Supabase auth cookies onto the rewritten response;
+    // otherwise a subdomain request would drop the rotated session cookies.
+    for (const cookie of response.cookies.getAll()) {
+      rewriteResponse.cookies.set(cookie);
+    }
     if (
       rewriteUrl.pathname.includes("/admin") ||
       rewriteUrl.pathname.includes("/patient")

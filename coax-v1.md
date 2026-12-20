@@ -101,7 +101,7 @@ Six modules are approved. Each entry states purpose, capabilities, and boundarie
 
 **Boundaries:**
 - Clinic-level treatment/service catalogue (name, description, duration, instant-booking eligibility, optional display price) is managed inside Clinic Website / Clinic Settings and used by both the public website and booking engine.
-- Resend sends patient booking emails (request received, confirmation, cancellation/reschedule, appointment reminder).
+- Brevo sends patient booking emails (request received, confirmation, cancellation/reschedule, appointment reminder).
 - Each clinic has a configurable timezone.
 
 ### D. Dentist & Staff Management
@@ -216,7 +216,7 @@ Staff access is bound to the clinic(s) they joined via registration code. A staf
 1. Land on `clinic.coax.com`.
 2. Browse treatments, dentists, contact details.
 3. Choose a treatment and request or book an appointment (guest booking, or optionally sign in to a patient account/portal to view upcoming appointments and cancel/reschedule).
-4. Receive email confirmation/updates via Resend.
+4. Receive email confirmation/updates via Brevo.
 
 ### 4.4 Tenant model
 
@@ -271,11 +271,11 @@ The **clinic is the tenant**. An owner account is authorised across the clinics 
 | Database | PostgreSQL via Supabase |
 | Auth | Supabase Auth |
 | Validation | Zod |
-| Email | Resend |
+| Email | Brevo |
 | Billing | Razorpay (owner-approved addition for USD subscription billing) |
 | Editor / VCS | VS Code, Git, GitHub |
 | Testing | Vitest, Playwright, ESLint |
-| Hosting | Vercel, Supabase |
+| Hosting | Cloudflare Workers, Supabase |
 
 **Architecture:** modular monolith · single main codebase · multi-tenant SaaS · role-based access control · clinic-level data isolation.
 
@@ -332,7 +332,7 @@ All 19 Stage 2 open questions were answered and locked in by the project owner:
 | Q10 | Treatment catalogue | Clinic-level catalogue (name, description, duration, instant-booking eligibility, optional display price) managed in **Clinic Website / Clinic Settings**, shared by website and booking. |
 | Q11 | Clinical records boundary | Structured visit records, treatments performed, medical conditions, allergies, and clinical notes **only** (no charting, plans, prescriptions, or X-ray attachments in V1). |
 | Q12 | Patient accounts & portal | Guest booking supported, plus an **optional patient account/portal** to view upcoming appointments and cancel/reschedule. |
-| Q13 | Resend email scope | **Both** account/staff emails (verification, reset, invites) **and** patient booking emails (request received, confirmation, cancellation/reschedule, reminder). |
+| Q13 | Brevo email scope | **Both** account/staff emails (verification, reset, invites) **and** patient booking emails (request received, confirmation, cancellation/reschedule, reminder). |
 | Q14 | Dashboard "staff activities" | **Activity/audit feed** of key clinic actions plus operational counts (no time-clock/attendance). |
 | Q15 | Clinic website model | **Structured/fixed template** with editable sections, images, branding, fonts, and colour themes on `*.coax.com` subdomains only; clinic owns its uploaded content/data. |
 | Q16 | Tenant isolation model | **Shared PostgreSQL database** with `clinic_id` scoping and strict **RLS** on every tenant table. |
@@ -376,4 +376,4 @@ All 19 Stage 2 open questions were answered and locked in by the project owner:
 
 ## 12. One-paragraph summary (for quick context loading)
 
-COAX V1 is a multi-tenant dental clinic SaaS. Each clinic gets a public website at `clinic.coax.com` and a private portal at `/admin`. Six modules: website management, patient management, appointment/booking (instant and approval-based), dentist and staff management, operations dashboard, and clinical records. Nine roles: Clinic Owner, Clinic Manager, Receptionist, Dentist, Dental Assistant, Dental Nurse, Dental Hygienist, Patient, Platform Administrator. Owner/manager and staff onboarding are separate workflows; staff join via a clinic registration code. Pricing is fixed at $59/$79/$99/$110 monthly for 1/2/3/4–5 clinics and $329/$399 for six months, with a 7-day trial. Stack is Next.js/React/Tailwind on Vercel, Supabase Postgres/Auth, Zod, Resend, tested with Vitest/Playwright/ESLint, built as a modular monolith with RBAC and clinic-level isolation. Out of scope: billing, claims, imaging, charting, prescriptions, lab, inventory, SMS/WhatsApp, mobile apps, public API, custom domains, AI.
+COAX V1 is a multi-tenant dental clinic SaaS. Each clinic gets a public website at `clinic.coax.com` and a private portal at `/admin`. Six modules: website management, patient management, appointment/booking (instant and approval-based), dentist and staff management, operations dashboard, and clinical records. Nine roles: Clinic Owner, Clinic Manager, Receptionist, Dentist, Dental Assistant, Dental Nurse, Dental Hygienist, Patient, Platform Administrator. Owner/manager and staff onboarding are separate workflows; staff join via a clinic registration code. Pricing is fixed at $59/$79/$99/$110 monthly for 1/2/3/4–5 clinics and $329/$399 for six months, with a 7-day trial. Stack is Next.js/React/Tailwind on Cloudflare Workers, Supabase Postgres/Auth, Zod, Brevo, tested with Vitest/Playwright/ESLint, built as a modular monolith with RBAC and clinic-level isolation. Out of scope: billing, claims, imaging, charting, prescriptions, lab, inventory, SMS/WhatsApp, mobile apps, public API, custom domains, AI.

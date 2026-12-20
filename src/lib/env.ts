@@ -9,8 +9,9 @@ const publicEnvSchema = z.object({
 
 const serverEnvSchema = publicEnvSchema.extend({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
-  RESEND_API_KEY: z.string().min(1).optional(),
-  RESEND_FROM_EMAIL: z.string().min(1).default("COAX <no-reply@coax.com>"),
+  BREVO_API_KEY: z.string().min(1).optional(),
+  BREVO_FROM_EMAIL: z.string().email().default("no-reply@coax.com"),
+  BREVO_FROM_NAME: z.string().min(1).default("COAX"),
   RAZORPAY_KEY_ID: z.string().min(1).optional(),
   RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
@@ -40,11 +41,30 @@ export function getServerEnv() {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || undefined,
     SUPABASE_SERVICE_ROLE_KEY:
       process.env.SUPABASE_SERVICE_ROLE_KEY || undefined,
-    RESEND_API_KEY: process.env.RESEND_API_KEY || undefined,
-    RESEND_FROM_EMAIL: process.env.RESEND_FROM_EMAIL || undefined,
+    BREVO_API_KEY: process.env.BREVO_API_KEY || undefined,
+    BREVO_FROM_EMAIL: process.env.BREVO_FROM_EMAIL || undefined,
+    BREVO_FROM_NAME: process.env.BREVO_FROM_NAME || undefined,
     RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || undefined,
     RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || undefined,
     RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || undefined,
     CRON_SECRET: process.env.CRON_SECRET || undefined,
   });
+}
+
+/**
+ * Security options for Supabase Auth session cookies.
+ *
+ * The @supabase/ssr default omits the `Secure` attribute, which would let
+ * session tokens travel over plain HTTP if HSTS has not been established.
+ * Secure is enabled in every production build (including preview deployments,
+ * which are HTTPS-only); local http://localhost development keeps it disabled
+ * because localhost is the only non-HTTPS origin the app is ever served from.
+ *
+ * Note: the access/refresh-token cookie itself cannot be made httpOnly here —
+ * the browser client writes session cookies via document.cookie (a Supabase
+ * SSR platform constraint). XSS defense therefore relies on the CSP, React
+ * output escaping, and the absence of dangerouslySetInnerHTML in this codebase.
+ */
+export function getSupabaseCookieOptions(): { secure: boolean } {
+  return { secure: process.env.NODE_ENV === "production" };
 }

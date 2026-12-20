@@ -8,9 +8,10 @@
 ## 2. Existing Technical Stack (Preserved)
 - **Framework:** Next.js `15.3.2` (App Router) with React `19.1.0` and TypeScript `5.8.3`
 - **Styling:** Tailwind CSS `4.1.7` (`@import "tailwindcss";` in `src/app/globals.css`)
-- **Validation & Backend:** Zod `3.25.30`, Supabase (`@supabase/ssr`, `@supabase/supabase-js`), Resend `4.5.1`, Razorpay (USD billing)
-- **Monitoring & Testing:** `@vercel/analytics`, `WebVitalsReporter`, Vitest, Playwright
-- **Offline Support:** Existing `OfflineProvider`, `OfflineStatusBanner`, and `ConflictResolutionModal` in `src/components/offline/`
+- **Validation & Backend:** Zod `3.25.30`, Supabase (`@supabase/ssr`, `@supabase/supabase-js`), Brevo (transactional email), Razorpay (USD billing)
+- **Monitoring & Testing:** `WebVitalsReporter`, Vitest, Playwright
+- **Hosting:** Cloudflare Workers via `@opennextjs/cloudflare`, with an hourly Cron Trigger for reminders
+- **Out of Scope in V1:** Offline-first/PWA features (no offline providers or sync)
 
 ## 3. Approved Product Scope & Constraints
 - **Public Clinic Website (`/site/[slug]`):** Home (Hero), About, Treatments & Services (+ details), Dentists (+ profiles), Contact & Opening Hours, Booking (`/book`), and Optional Patient Portal (`/patient`). *Excluded per V1 PRD:* Testimonials, Gallery, FAQs.

@@ -2,6 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
+import {
+  StepUpDialog,
+  isStepUpRequiredResponse,
+} from "@/components/auth/StepUpDialog";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
@@ -20,6 +24,9 @@ export function PlatformAdminClient({
     React.useState<PlatformClinicRow | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [stepUpRetry, setStepUpRetry] = React.useState<
+    (() => void) | null
+  >(null);
 
   const filtered = rows.filter((row) => {
     const matchesSearch =
@@ -30,31 +37,36 @@ export function PlatformAdminClient({
     return matchesSearch && matchesStatus;
   });
 
-  async function handleConfirmToggle() {
-    if (!pendingTarget) return;
+  async function performToggle(target: PlatformClinicRow) {
     setError(null);
     setBusy(true);
-    const nextStatus =
-      pendingTarget.status === "suspended" ? "active" : "suspended";
+    const nextStatus = target.status === "suspended" ? "active" : "suspended";
 
     try {
       const res = await fetch("/api/platform-admin/clinics", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clinicId: pendingTarget.id,
+          clinicId: target.id,
           status: nextStatus,
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        setError(json.error?.message ?? "Unable to update clinic status.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setPendingTarget(null);
+          setStepUpRetry(() => () => {
+            void performToggle(target);
+          });
+          return;
+        }
+        setError(json?.error?.message ?? "Unable to update clinic status.");
         return;
       }
 
       setRows((prev) =>
         prev.map((r) =>
-          r.id === pendingTarget.id ? { ...r, status: nextStatus } : r,
+          r.id === target.id ? { ...r, status: nextStatus } : r,
         ),
       );
       setPendingTarget(null);
@@ -65,15 +77,68 @@ export function PlatformAdminClient({
     }
   }
 
+  async function handleConfirmToggle() {
+    if (!pendingTarget) return;
+    await performToggle(pendingTarget);
+  }
+
+  async function handleVerification(
+    row: PlatformClinicRow,
+    action: "approve" | "reject",
+  ) {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/platform-admin/clinics/${row.id}/verification`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setStepUpRetry(() => () => {
+            void handleVerification(row, action);
+          });
+          return;
+        }
+        setError(
+          json?.error?.message ?? "Unable to update verification status.",
+        );
+        return;
+      }
+      const nextStatus = action === "approve" ? "verified" : "rejected";
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === row.id ? { ...r, verificationStatus: nextStatus } : r,
+        ),
+      );
+    } catch {
+      setError("Network error while updating verification status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function verificationTone(status: PlatformClinicRow["verificationStatus"]) {
+    if (status === "verified") return "success" as const;
+    if (status === "pending") return "warning" as const;
+    if (status === "rejected") return "danger" as const;
+    return "neutral" as const;
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="min-h-screen bg-coax-bg">
+      <header className="border-b border-coax-border bg-coax-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <span className="text-lg font-bold text-teal-700">COAX</span>
+            <span className="text-lg font-bold text-coax-primary">COAX</span>
             <StatusBadge label="Platform Admin" tone="info" />
           </div>
-          <Link href="/" className="text-sm text-slate-600 hover:text-teal-700">
+          <Link href="/" className="text-sm text-coax-muted hover:text-coax-primary-hover">
             Exit to Landing
           </Link>
         </div>
@@ -81,10 +146,10 @@ export function PlatformAdminClient({
 
       <main className="mx-auto max-w-5xl space-y-6 px-6 py-10">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-coax-text">
             COAX Platform Administration
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-coax-muted">
             View registered clinics, inspect subscription statuses, and suspend
             or reactivate clinics.
           </p>
@@ -134,14 +199,14 @@ export function PlatformAdminClient({
                 {filtered.map((row) => (
                   <div
                     key={row.id}
-                    className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4"
+                    className="space-y-3 rounded-lg border border-coax-border bg-coax-bg p-4"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <p className="font-semibold text-slate-900">
+                        <p className="font-semibold text-coax-text">
                           {row.clinicName}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-coax-subtle">
                           {row.slug}.coax.com · {row.planLabel}
                         </p>
                       </div>
@@ -156,7 +221,39 @@ export function PlatformAdminClient({
                         }
                       />
                     </div>
-                    <p className="text-xs text-slate-600">{row.ownerEmail}</p>
+                    <p className="text-xs text-coax-muted">{row.ownerEmail}</p>
+                    {row.verificationStatus &&
+                      row.verificationStatus !== "unverified" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge
+                            label={`Verification: ${row.verificationStatus}`}
+                            tone={verificationTone(row.verificationStatus)}
+                          />
+                          {row.verificationStatus === "pending" && (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleVerification(row, "approve")
+                                }
+                              >
+                                Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleVerification(row, "reject")
+                                }
+                              >
+                                Reject
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
                     <Button
                       size="md"
                       className="w-full"
@@ -177,28 +274,29 @@ export function PlatformAdminClient({
               {/* Desktop table */}
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <thead className="border-b border-coax-border text-xs uppercase text-coax-subtle">
                     <tr>
                       <th className="py-2.5 pr-4">Clinic</th>
                       <th className="py-2.5 pr-4">Owner Email</th>
                       <th className="py-2.5 pr-4">Plan</th>
                       <th className="py-2.5 pr-4">Status</th>
+                      <th className="py-2.5 pr-4">Verification</th>
                       <th className="py-2.5 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-coax-border">
                     {filtered.map((row) => (
                       <tr key={row.id}>
-                        <td className="py-3 pr-4 font-medium text-slate-900">
+                        <td className="py-3 pr-4 font-medium text-coax-text">
                           {row.clinicName}
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-coax-subtle">
                             {row.slug}.coax.com
                           </div>
                         </td>
-                        <td className="py-3 pr-4 text-slate-600">
+                        <td className="py-3 pr-4 text-coax-muted">
                           {row.ownerEmail}
                         </td>
-                        <td className="py-3 pr-4 text-slate-600">
+                        <td className="py-3 pr-4 text-coax-muted">
                           {row.planLabel}
                         </td>
                         <td className="py-3 pr-4">
@@ -212,6 +310,45 @@ export function PlatformAdminClient({
                                   : "danger"
                             }
                           />
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge
+                              label={row.verificationStatus ?? "unverified"}
+                              tone={verificationTone(row.verificationStatus)}
+                            />
+                            {row.verificationStatus === "pending" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleVerification(row, "approve")
+                                  }
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handleVerification(row, "reject")
+                                  }
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                          {row.legalBusinessName && (
+                            <p className="mt-1 text-xs text-coax-subtle">
+                              {row.legalBusinessName}
+                              {row.registrationNumber
+                                ? ` · ${row.registrationNumber}`
+                                : ""}
+                            </p>
+                          )}
                         </td>
                         <td className="py-3 text-right">
                           <Button
@@ -255,6 +392,18 @@ export function PlatformAdminClient({
         }
         onCancel={() => setPendingTarget(null)}
         onConfirm={handleConfirmToggle}
+      />
+
+      <StepUpDialog
+        open={Boolean(stepUpRetry)}
+        title="Confirm sensitive Platform Admin action"
+        description="Suspending/reactivating clinics and recording verification decisions require fresh password re-authentication or AAL2 MFA."
+        onCancel={() => setStepUpRetry(null)}
+        onVerified={() => {
+          const retry = stepUpRetry;
+          setStepUpRetry(null);
+          retry?.();
+        }}
       />
     </div>
   );

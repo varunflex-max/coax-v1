@@ -17,6 +17,24 @@ interface TreatmentRow {
   is_active: boolean;
 }
 
+function openingHoursToString(hours: Record<string, string>): string {
+  return Object.entries(hours)
+    .map(([day, time]) => `${day}: ${time}`)
+    .join(" · ");
+}
+
+function parseOpeningHoursString(str: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!str.trim()) return result;
+  for (const part of str.split("·")) {
+    const [day, ...timeParts] = part.split(":").map((s) => s.trim());
+    if (day && timeParts.length > 0) {
+      result[day] = timeParts.join(":").trim();
+    }
+  }
+  return result;
+}
+
 export default function AdminWebsitePage() {
   const { clinic, activeRoles } = useClinicAdminContext();
   const canManage = hasClinicPermission(activeRoles, "website:manage");
@@ -26,7 +44,7 @@ export default function AdminWebsitePage() {
   const [aboutText, setAboutText] = React.useState("");
   const [primaryColor, setPrimaryColor] = React.useState("#0F766E");
   const [fontFamily, setFontFamily] = React.useState("Inter");
-  const [openingHours, setOpeningHours] = React.useState("");
+  const [openingHoursDisplay, setOpeningHoursDisplay] = React.useState("");
   const [treatments, setTreatments] = React.useState<TreatmentRow[]>([]);
   const [newTrName, setNewTrName] = React.useState("");
   const [newTrDuration, setNewTrDuration] = React.useState("30");
@@ -59,7 +77,12 @@ export default function AdminWebsitePage() {
         setAboutText(cfg.about_text ?? "");
         setPrimaryColor(cfg.primary_color ?? "#0F766E");
         setFontFamily(cfg.font_family ?? "Inter");
-        setOpeningHours(cfg.opening_hours ?? "");
+        const oh = cfg.opening_hours;
+        if (typeof oh === "object" && oh !== null && !Array.isArray(oh)) {
+          setOpeningHoursDisplay(openingHoursToString(oh as Record<string, string>));
+        } else {
+          setOpeningHoursDisplay("");
+        }
       }
       setTreatments(json.data.treatments ?? []);
     } catch {
@@ -97,7 +120,7 @@ export default function AdminWebsitePage() {
           aboutText,
           primaryColor,
           fontFamily,
-          openingHours,
+          openingHours: parseOpeningHoursString(openingHoursDisplay),
         }),
       });
       const json = await res.json();
@@ -176,21 +199,31 @@ export default function AdminWebsitePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Website &amp; Treatment Catalogue
-        </h1>
-        <p className="text-sm text-slate-600">
-          Customize your public clinic website and manage booking eligibility per
-          treatment.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-coax-text">
+            Website &amp; treatments
+          </h1>
+          <p className="mt-0.5 text-sm text-coax-muted">
+            What patients see at {clinic.slug}, and which treatments book
+            instantly versus waiting for your approval.
+          </p>
+        </div>
+        <a
+          href={`/site/${clinic.slug}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center rounded-md border border-coax-border-input px-3 text-xs font-medium text-coax-text hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-9"
+        >
+          View public site
+        </a>
       </div>
 
       {error && <Alert tone="danger">{error}</Alert>}
       {savedMsg && <Alert tone="success">{savedMsg}</Alert>}
 
       {loading ? (
-        <p className="text-sm text-slate-500">Loading website settings…</p>
+        <p className="text-sm text-coax-subtle">Loading website settings…</p>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Public Website Content & Branding">
@@ -231,8 +264,8 @@ export default function AdminWebsitePage() {
               <Input
                 id="opening-hours"
                 label="Opening Hours"
-                value={openingHours}
-                onChange={(e) => setOpeningHours(e.target.value)}
+                value={openingHoursDisplay}
+                onChange={(e) => setOpeningHoursDisplay(e.target.value)}
                 placeholder="Mon–Fri 8:30 AM – 5:30 PM"
               />
               <Button type="submit" disabled={busy}>
@@ -263,9 +296,14 @@ export default function AdminWebsitePage() {
                     value={newTrDuration}
                     onChange={(e) => setNewTrDuration(e.target.value)}
                   />
-                  <label className="flex items-end gap-2 pb-2 text-sm text-slate-700">
+                  <label
+                    htmlFor="new-tr-instant"
+                    className="flex min-h-11 items-center gap-2 self-end rounded-md border border-coax-border-input px-3 text-sm text-coax-muted sm:min-h-10"
+                  >
                     <input
+                      id="new-tr-instant"
                       type="checkbox"
+                      className="h-4 w-4 rounded border-coax-border-input text-coax-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary"
                       checked={newTrInstant}
                       onChange={(e) => setNewTrInstant(e.target.checked)}
                     />
@@ -285,17 +323,17 @@ export default function AdminWebsitePage() {
                   description="Add treatments above so patients can book appointments."
                 />
               ) : (
-                <div className="divide-y divide-slate-200">
+                <div className="divide-y divide-coax-border">
                   {treatments.map((t) => (
                     <div
                       key={t.id}
                       className="flex flex-wrap items-center justify-between gap-2 py-3"
                     >
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">
+                        <p className="text-sm font-semibold text-coax-text">
                           {t.name}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-coax-subtle">
                           {t.duration_minutes} min
                           {t.display_price_usd != null
                             ? ` · $${t.display_price_usd}`
@@ -311,9 +349,11 @@ export default function AdminWebsitePage() {
                           size="sm"
                           variant="outline"
                           disabled={busy}
-                          onClick={() => toggleInstant(t)}
+                          onClick={() => void toggleInstant(t)}
                         >
-                          Toggle Mode
+                          {t.is_instant_bookable
+                            ? "Require approval"
+                            : "Make instant"}
                         </Button>
                       </div>
                     </div>

@@ -13,4 +13,3 @@ All components map directly to `src/components/ui/`, `src/components/shared/`, a
 | **`DataTable`** | Sortable headers, `20` rows/page | Loading skeleton rows, Empty state + CTA, Error retry; stacked cards on `<768px` | — |
 | **`ConfirmDialog` / `Modal`** | `sm` (400px), `md` (560px), `lg` (720px) | Open/Close transition, Focus-trapped, `Escape` close | Explicit danger confirmation for Cancel/Suspend/Revoke |
 | **`Toast` / `Alert`** | `success`, `info`, `warning`, `error` | Auto-dismiss 5s (`Toast`), Persistent (`Alert`) | `role="status"` / `role="alert"` |
-| **`OfflineStatusBanner`** | Online/Syncing/Offline | Existing `src/components/offline/` integration | Non-blocking top banner |

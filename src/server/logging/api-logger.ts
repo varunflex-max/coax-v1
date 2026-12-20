@@ -46,8 +46,8 @@ export function logApiEvent(entry: ApiLogEntry): void {
   const payload = redactSensitiveFields({
     ts: new Date().toISOString(),
     severity,
-    env: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
-    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
+    env: process.env.APP_ENV ?? process.env.NODE_ENV ?? "development",
+    version: process.env.APP_VERSION?.slice(0, 7) ?? "local",
     ...entry,
   });
 

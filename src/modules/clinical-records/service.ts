@@ -1,9 +1,32 @@
 import { z } from "zod";
+import {
+  buildPaginatedResponse,
+  normalizePagination,
+  type PaginatedResponse,
+  type PaginationParams,
+} from "@/lib/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 import { OptimisticConflictError } from "@/modules/patients/service";
+
+interface ClinicalVisitData {
+  id: string;
+  clinic_id: string;
+  appointment_id: string | null;
+  patient_id: string;
+  dentist_membership_id: string;
+  visit_at: string;
+  treatments_performed: string[];
+  medical_conditions_snapshot: string | null;
+  allergies_snapshot: string | null;
+  soap_subjective: string;
+  soap_objective: string;
+  soap_assessment: string;
+  soap_plan: string;
+  created_at: string;
+}
 
 const appliedClinicalDrafts = new Map<string, Record<string, unknown>>();
 
@@ -15,7 +38,9 @@ export const createSoapClinicalVisitSchema = z.object({
   draftId: z.string().uuid().optional(),
   patientId: z.string().uuid(),
   appointmentId: z.string().uuid().optional(),
-  treatmentsPerformed: z.array(z.string().trim().min(1)).default([]),
+  // Bounded: the zod advisory (GHSA-mrhx-c7xc-m3w5) amplifies memory use when
+  // validating huge collections, so attacker-controlled arrays get hard caps.
+  treatmentsPerformed: z.array(z.string().trim().min(1)).max(50).default([]),
   medicalConditionsSnapshot: z.string().trim().max(1000).optional(),
   allergiesSnapshot: z.string().trim().max(1000).optional(),
   soapSubjective: z.string().trim().min(1, "Subjective notes are required.").max(4000),
@@ -27,24 +52,30 @@ export const createSoapClinicalVisitSchema = z.object({
 export async function listPatientClinicalVisits(
   clinicId: string,
   patientId: string,
-) {
+  pagination?: PaginationParams,
+): Promise<PaginatedResponse<ClinicalVisitData>> {
   // Enforces RBAC: Receptionists & Platform Admins are blocked.
   const ctx = await requireClinicPermission(clinicId, "clinical_notes:read");
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
+  const { limit, offset } = normalizePagination(pagination);
+
+  const { data, error, count } = await supabase
     .from("clinical_visits")
     .select(
       "id, clinic_id, appointment_id, patient_id, dentist_membership_id, visit_at, treatments_performed, medical_conditions_snapshot, allergies_snapshot, soap_subjective, soap_objective, soap_assessment, soap_plan, created_at",
+      { count: "exact" }
     )
     .eq("clinic_id", clinicId)
     .eq("patient_id", patientId)
     .order("visit_at", { ascending: false })
-    .limit(100);
+    .range(offset, offset + limit - 1);
 
   if (error) {
     throw new AppError("INTERNAL_ERROR", "Unable to load clinical visits.");
   }
+
+  const total = count ?? 0;
 
   await recordClinicAuditEvent(supabase, {
     clinicId,
@@ -55,7 +86,7 @@ export async function listPatientClinicalVisits(
     summary: "Viewed patient clinical visit records",
   });
 
-  return data ?? [];
+  return buildPaginatedResponse(data ?? [], { limit, offset, total });
 }
 
 export async function createManualClinicalVisit(
@@ -149,7 +180,8 @@ export const updateSoapClinicalVisitSchema = z.object({
   visitId: z.string().uuid(),
   draftId: z.string().uuid().optional(),
   baseUpdatedAt: z.string().nullable().optional(),
-  treatmentsPerformed: z.array(z.string().trim().min(1)).optional(),
+  // Bounded for the same reason as the create schema (GHSA-mrhx-c7xc-m3w5).
+  treatmentsPerformed: z.array(z.string().trim().min(1)).max(50).optional(),
   soapSubjective: z.string().trim().min(1).max(4000).optional(),
   soapObjective: z.string().trim().min(1).max(4000).optional(),
   soapAssessment: z.string().trim().min(1).max(4000).optional(),

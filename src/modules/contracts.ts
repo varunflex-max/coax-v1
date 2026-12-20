@@ -60,7 +60,10 @@ export interface WebsiteConfig {
   aboutText: string;
   primaryColor: string;
   fontFamily: string;
-  openingHours: string;
+  logoUrl: string;
+  heroImageUrl: string;
+  openingHours: Record<string, string>; // JSONB
+  isPublished: boolean;
 }
 
 export interface TreatmentItem {
@@ -70,7 +73,7 @@ export interface TreatmentItem {
   durationMinutes: number;
   isInstantBookable: boolean;
   displayPriceUsd?: number;
-  isActive: boolean;
+  isActive: boolean; // defaults to true in DB
 }
 
 export interface StaffMember {
@@ -159,6 +162,9 @@ export interface PlatformClinicRow {
   ownerEmail: string;
   planLabel: string;
   status: "active" | "locked" | "suspended";
+  verificationStatus?: "unverified" | "pending" | "verified" | "rejected";
+  legalBusinessName?: string | null;
+  registrationNumber?: string | null;
 }
 
 export const bookingRequestSchema = z.object({

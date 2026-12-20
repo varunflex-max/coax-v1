@@ -64,7 +64,7 @@ COAX V1 consists of six core clinic modules, supported by three cross-cutting pl
 - **FR-C2 (Approval-Based Booking):** For treatments requiring approval (or general requests), patients shall submit an appointment request (preferred treatment, date/time window, optional dentist preference, contact details). Authorized staff (Receptionist, Manager, Owner) shall review, assign a dentist and exact time slot, and confirm or decline the request.
 - **FR-C3 (Double-Booking Prevention):** The system shall prevent two active appointments from overlapping for the same dentist at the same time within a clinic.
 - **FR-C4 (Appointment Lifecycle & Statuses):** Authorized staff shall be able to update appointment statuses (e.g., `Requested`, `Confirmed`, `Checked In`, `Completed`, `Cancelled`, `No-Show`, `Rescheduled`) and manage cancellations or rescheduling requests.
-- **FR-C5 (Email Notifications via Resend):** The system shall send transactional emails via Resend for: booking request received, appointment confirmed, appointment cancelled/rescheduled, and upcoming appointment reminders.
+- **FR-C5 (Email Notifications via Brevo):** The system shall send transactional emails via Brevo for: booking request received, appointment confirmed, appointment cancelled/rescheduled, and upcoming appointment reminders.
 
 ### 3.4 Module D — Dentist & Staff Management
 - **FR-D1 (Role-Bound Registration Codes):** Clinic Owners and Clinic Managers shall be able to generate a single-use, expiring (e.g., 7-day) registration code bound to a specific staff role for a specific clinic, and revoke or regenerate unused codes.
@@ -138,7 +138,7 @@ COAX V1 consists of six core clinic modules, supported by three cross-cutting pl
 5. If adding a clinic crosses a pricing tier, user completes the immediate Razorpay upgrade payment before the new clinic becomes active.
 
 ### 5.2 Staff Registration & Clinic-Code Joining Workflow (Separate Flow)
-1. Clinic Owner or Manager generates a **role-bound, single-use, expiring** registration code in Staff Management and sends it (or triggers an invite email via Resend).
+1. Clinic Owner or Manager generates a **role-bound, single-use, expiring** registration code in Staff Management and sends it (or triggers an invite email via Brevo).
 2. Staff member opens the **staff onboarding portal** (distinct from owner clinic-creation flow), logs in or creates an account, and enters the registration code.
 3. System validates the code (exists, unused, not expired, not revoked), binds the staff member to that clinic with the pre-assigned role, and marks the code as used.
 4. Staff member is directed to `<clinic>.coax.com/admin` with permissions scoped strictly to their assigned role(s) in that clinic.
@@ -146,7 +146,7 @@ COAX V1 consists of six core clinic modules, supported by three cross-cutting pl
 ### 5.3 Patient Booking & Optional Portal Workflow
 1. Patient visits `<clinic>.coax.com`, browses clinic info, treatments, and dentist profiles.
 2. Patient selects a treatment:
-   - **Instant Booking:** Selects an available dentist/time slot, enters contact info (or signs in), and receives immediate confirmation via Resend email.
+   - **Instant Booking:** Selects an available dentist/time slot, enters contact info (or signs in), and receives immediate confirmation via Brevo email.
    - **Approval-Based Booking:** Submits preferred date/time and contact info; receives a "request received" email. Receptionist/staff reviews, assigns dentist/time, and confirms (triggering confirmation email).
 3. *(Optional)* Patient signs in to the patient portal to view upcoming appointments or cancel/reschedule.
 
@@ -223,7 +223,7 @@ Staff Registration Codes ──populates──> Clinic Memberships & Roles ─�
 Website & Treatment Catalogue + Dentist Availability ──feeds──> Instant & Approval Booking
 Booking (Appointment) + Patient Profile ──links to──> Clinical Visit Records
 All Clinic Mutations ──emit to──> Activity / Audit Log ──displayed on──> Operations Dashboard
-Resend ──triggered by──> Auth/Staff Invites + Booking Lifecycle Events
+Brevo ──triggered by──> Auth/Staff Invites + Booking Lifecycle Events
 ```
 
 ---
@@ -233,7 +233,7 @@ Resend ──triggered by──> Auth/Staff Invites + Booking Lifecycle Events
 1. **Tenant Isolation:** Logging in as a staff member or owner of Clinic A cannot read, search, or mutate any patient, appointment, staff, or clinical record belonging to Clinic B (verified at both API and RLS levels).
 2. **Separate Onboarding:** An Owner/Manager can sign up, start a 7-day trial, and register a clinic; a Staff member can sign up using a role-bound registration code and join only that clinic with that exact role, unable to create clinics or elevate to Owner.
 3. **Subscription & Limits:** Registering a 6th clinic is blocked; upgrading from 1 to 2 clinics mid-cycle prompts immediate Razorpay tier-difference payment; an expired trial locks both `<slug>.coax.com` and `<slug>.coax.com/admin` while preserving data.
-4. **Dual Booking Flows:** Instant-eligible treatments show real available slots and confirm immediately without double-booking; approval-based treatments create a `Requested` appointment until Receptionist/Manager/Owner confirms it; Resend emails fire on each state change.
+4. **Dual Booking Flows:** Instant-eligible treatments show real available slots and confirm immediately without double-booking; approval-based treatments create a `Requested` appointment until Receptionist/Manager/Owner confirms it; Brevo emails fire on each state change.
 5. **Optional Patient Portal:** A patient can book as a guest without an account, and can also optionally sign in to view upcoming appointments and cancel/reschedule.
 6. **Clinical Privacy & RBAC:** Dentists can create/edit clinical notes; Receptionists can manage patients and appointments but receive an authorization error if attempting to access clinical notes; Platform Admins can suspend/reactivate clinics at `/platform-admin` but cannot access clinical records.
 7. **Multi-Clinic Switching:** An Owner with 2+ clinics can switch between them in `/admin`, and every module updates to reflect only the selected clinic's data.
@@ -250,7 +250,7 @@ Resend ──triggered by──> Auth/Staff Invites + Booking Lifecycle Events
 - Lab work and inventory management
 - SMS / WhatsApp messaging
 - Native mobile applications
-- Public API and third-party integrations (other than approved Supabase, Resend, Razorpay)
+- Public API and third-party integrations (other than approved Supabase, Brevo, Razorpay, Cloudflare Workers)
 - Custom domains (`*.coax.com` subdomains only)
 - AI features
 - Multi-language UI and multi-currency billing (English & USD only)

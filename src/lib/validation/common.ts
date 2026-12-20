@@ -7,18 +7,8 @@ export type ActionErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "LOCKED"
+  | "RATE_LIMITED"
   | "INTERNAL_ERROR";
-
-export type ActionResult<T> =
-  | { ok: true; data: T }
-  | {
-      ok: false;
-      error: {
-        code: ActionErrorCode;
-        message: string;
-        fieldErrors?: Record<string, string[]>;
-      };
-    };
 
 export const clinicSlugSchema = z
   .string()
@@ -32,16 +22,3 @@ export const clinicSlugSchema = z
   );
 
 export const uuidSchema = z.string().uuid("Invalid identifier.");
-
-export function validationErrorResult<T>(
-  error: z.ZodError,
-): ActionResult<T> {
-  return {
-    ok: false,
-    error: {
-      code: "VALIDATION_ERROR",
-      message: "Please check the highlighted fields.",
-      fieldErrors: error.flatten().fieldErrors as Record<string, string[]>,
-    },
-  };
-}

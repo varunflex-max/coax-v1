@@ -6,6 +6,7 @@ import {
   type PlanType,
 } from "@/modules/subscriptions/service";
 import { requireAuthenticatedUser } from "@/server/auth/session";
+import { requireSensitiveStepUp } from "@/server/auth/step-up";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
@@ -63,16 +64,21 @@ export async function GET(
       );
     }
 
+    // Bulk clinical/patient export is a high-impact action: require fresh
+    // password step-up or an AAL2 MFA session.
+    await requireSensitiveStepUp(user);
+
     const [
-      { data: patients },
-      { data: appointments },
-      { data: clinicalVisits },
-      { data: treatments },
+      { data: patients, count: patientCount },
+      { data: appointments, count: appointmentCount },
+      { data: clinicalVisits, count: clinicalVisitCount },
+      { data: treatments, count: treatmentCount },
     ] = await Promise.all([
       supabase
         .from("patients")
         .select(
           "id, full_name, email, phone, date_of_birth, address, emergency_contact, medical_conditions, allergies, created_at",
+          { count: "exact" },
         )
         .eq("clinic_id", clinicId)
         .is("deleted_at", null)
@@ -81,6 +87,7 @@ export async function GET(
         .from("appointments")
         .select(
           "id, patient_id, treatment_id, dentist_membership_id, booking_type, starts_at, ends_at, status, patient_notes, created_at",
+          { count: "exact" },
         )
         .eq("clinic_id", clinicId)
         .limit(10000),
@@ -88,6 +95,7 @@ export async function GET(
         .from("clinical_visits")
         .select(
           "id, appointment_id, patient_id, dentist_membership_id, visit_at, treatments_performed, medical_conditions_snapshot, allergies_snapshot, soap_subjective, soap_objective, soap_assessment, soap_plan",
+          { count: "exact" },
         )
         .eq("clinic_id", clinicId)
         .limit(10000),
@@ -95,6 +103,7 @@ export async function GET(
         .from("treatments")
         .select(
           "id, name, description, duration_minutes, is_instant_bookable, display_price_usd, is_active",
+          { count: "exact" },
         )
         .eq("clinic_id", clinicId)
         .limit(500),
@@ -122,6 +131,21 @@ export async function GET(
       treatments: treatments ?? [],
       appointments: appointments ?? [],
       clinicalVisits: clinicalVisits ?? [],
+      // Row caps above protect the worker from unbounded exports; surface
+      // truncation explicitly instead of silently handing over a partial
+      // package that looks complete.
+      truncated: {
+        patients: (patientCount ?? 0) > 5000,
+        appointments: (appointmentCount ?? 0) > 10000,
+        clinicalVisits: (clinicalVisitCount ?? 0) > 10000,
+        treatments: (treatmentCount ?? 0) > 500,
+      },
+      totals: {
+        patients: patientCount ?? 0,
+        appointments: appointmentCount ?? 0,
+        clinicalVisits: clinicalVisitCount ?? 0,
+        treatments: treatmentCount ?? 0,
+      },
     };
 
     return new NextResponse(JSON.stringify(payload, null, 2), {
@@ -133,6 +157,9 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/export",
+      method: "GET",
+    });
   }
 }

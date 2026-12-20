@@ -1,8 +1,13 @@
 "use client";
 
 import * as React from "react";
+import {
+  StepUpDialog,
+  isStepUpRequiredResponse,
+} from "@/components/auth/StepUpDialog";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { CLINIC_ROLES, hasClinicPermission } from "@/lib/auth/roles";
@@ -40,6 +45,11 @@ export default function AdminStaffPage() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [pendingRevoke, setPendingRevoke] =
+    React.useState<InviteCodeRow | null>(null);
+  const [stepUpRetry, setStepUpRetry] = React.useState<
+    (() => void) | null
+  >(null);
 
   const loadStaff = React.useCallback(async () => {
     if (!canManage) {
@@ -79,8 +89,7 @@ export default function AdminStaffPage() {
     );
   }
 
-  async function handleGenerateCode(e: React.FormEvent) {
-    e.preventDefault();
+  async function requestGenerateCode() {
     setBusy(true);
     setError(null);
     setNewPlaintextCode(null);
@@ -93,9 +102,15 @@ export default function AdminStaffPage() {
           invitedEmail: invitedEmail.trim() || undefined,
         }),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Unable to generate code.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setStepUpRetry(() => () => {
+            void requestGenerateCode();
+          });
+          return;
+        }
+        setError(json?.error?.message ?? "Unable to generate code.");
         return;
       }
       setNewPlaintextCode(json.data.plaintextCode);
@@ -108,7 +123,12 @@ export default function AdminStaffPage() {
     }
   }
 
-  async function handleRevoke(codeId: string) {
+  function handleGenerateCode(e: React.FormEvent) {
+    e.preventDefault();
+    void requestGenerateCode();
+  }
+
+  async function requestRevoke(codeId: string) {
     setBusy(true);
     setError(null);
     try {
@@ -116,9 +136,15 @@ export default function AdminStaffPage() {
         `/api/clinics/${clinic.id}/staff?codeId=${encodeURIComponent(codeId)}`,
         { method: "DELETE" },
       );
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Unable to revoke code.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setStepUpRetry(() => () => {
+            void requestRevoke(codeId);
+          });
+          return;
+        }
+        setError(json?.error?.message ?? "Unable to revoke code.");
         return;
       }
       await loadStaff();
@@ -132,12 +158,12 @@ export default function AdminStaffPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          Dentist &amp; Staff Management
+        <h1 className="text-xl font-semibold text-coax-text">
+          Staff &amp; access codes
         </h1>
-        <p className="text-sm text-slate-600">
-          Generate single-use, 7-day expiring registration codes bound to a
-          specific clinic role (never Owner).
+        <p className="mt-0.5 text-sm text-coax-muted">
+          Registration codes are single use, expire after 7 days, and are locked
+          to one role. Owner access can never be granted by a code.
         </p>
       </div>
 
@@ -146,7 +172,7 @@ export default function AdminStaffPage() {
       {newPlaintextCode && (
         <Alert tone="success" title="Registration Code Generated">
           Share this single-use code with your staff member (shown once):{" "}
-          <code className="rounded bg-white px-2 py-0.5 font-bold text-teal-900">
+          <code className="rounded bg-coax-surface px-2 py-0.5 font-bold text-coax-primary">
             {newPlaintextCode}
           </code>
         </Alert>
@@ -183,14 +209,14 @@ export default function AdminStaffPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Active Clinic Staff">
           {loading ? (
-            <p className="text-sm text-slate-500">Loading staff…</p>
+            <p className="text-sm text-coax-subtle">Loading staff…</p>
           ) : staff.length === 0 ? (
             <EmptyState
               title="No staff members"
               description="Active clinic memberships will appear here."
             />
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-coax-border">
               {staff.map((member) => {
                 const profile = Array.isArray(member.profiles)
                   ? member.profiles[0]
@@ -201,14 +227,18 @@ export default function AdminStaffPage() {
                     className="flex items-center justify-between py-3"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
+                      <p className="text-sm font-semibold text-coax-text">
                         {profile?.full_name || profile?.email || "Staff Member"}
                       </p>
-                      <p className="text-xs text-slate-500">{profile?.email}</p>
+                      <p className="text-xs text-coax-subtle">{profile?.email}</p>
                     </div>
                     <div className="flex gap-1.5">
                       {member.roles.map((r) => (
-                        <StatusBadge key={r} label={r} tone="info" />
+                        <StatusBadge
+                          key={r}
+                          label={r.charAt(0).toUpperCase() + r.slice(1)}
+                          tone={r === "owner" ? "success" : "info"}
+                        />
                       ))}
                     </div>
                   </div>
@@ -220,14 +250,14 @@ export default function AdminStaffPage() {
 
         <Card title="Registration Codes">
           {loading ? (
-            <p className="text-sm text-slate-500">Loading codes…</p>
+            <p className="text-sm text-coax-subtle">Loading codes…</p>
           ) : codes.length === 0 ? (
             <EmptyState
               title="No registration codes"
               description="Generate a 7-day code above to invite clinic staff."
             />
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-coax-border">
               {codes.map((code) => {
                 const status = code.used_at
                   ? "used"
@@ -242,17 +272,24 @@ export default function AdminStaffPage() {
                     className="flex flex-wrap items-center justify-between gap-2 py-3"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        Role: {code.bound_role}
+                      <p className="text-sm font-semibold capitalize text-coax-text">
+                        {code.bound_role} code
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-coax-subtle">
                         {code.invited_email ?? "Any email"} · Expires{" "}
                         {new Date(code.expires_at).toLocaleDateString()}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge
-                        label={status}
+                        label={
+                          {
+                            unused: "Active",
+                            used: "Used",
+                            revoked: "Revoked",
+                            expired: "Expired",
+                          }[status] ?? status
+                        }
                         tone={
                           status === "unused"
                             ? "success"
@@ -266,7 +303,7 @@ export default function AdminStaffPage() {
                           size="sm"
                           variant="ghost"
                           disabled={busy}
-                          onClick={() => handleRevoke(code.id)}
+                          onClick={() => setPendingRevoke(code)}
                         >
                           Revoke
                         </Button>
@@ -279,6 +316,33 @@ export default function AdminStaffPage() {
           )}
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={pendingRevoke !== null}
+        title="Revoke this registration code?"
+        description="Anyone you already sent this code to will no longer be able to join the clinic with it. You can generate a new code afterwards."
+        confirmLabel="Revoke code"
+        confirmVariant="danger"
+        onCancel={() => setPendingRevoke(null)}
+        onConfirm={() => {
+          if (!pendingRevoke) return;
+          const { id } = pendingRevoke;
+          setPendingRevoke(null);
+          void requestRevoke(id);
+        }}
+      />
+
+      <StepUpDialog
+        open={Boolean(stepUpRetry)}
+        title="Confirm staff access change"
+        description="Creating or revoking staff registration codes requires fresh password re-authentication or AAL2 MFA."
+        onCancel={() => setStepUpRetry(null)}
+        onVerified={() => {
+          const retry = stepUpRetry;
+          setStepUpRetry(null);
+          retry?.();
+        }}
+      />
     </div>
   );
 }

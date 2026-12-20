@@ -217,7 +217,8 @@ CREATE TABLE public.clinic_activity_logs (
 CREATE TABLE public.webhook_events (
   id TEXT PRIMARY KEY,
   event_type TEXT NOT NULL,
-  processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 15. Lightweight Rate Limits (Approved PostgreSQL Rate-Limit Table)
@@ -237,10 +238,12 @@ CREATE INDEX idx_treatments_clinic_active ON public.treatments(clinic_id, is_act
 CREATE INDEX idx_patients_clinic_phone ON public.patients(clinic_id, phone) WHERE deleted_at IS NULL;
 CREATE INDEX idx_patients_clinic_email ON public.patients(clinic_id, email) WHERE deleted_at IS NULL;
 CREATE INDEX idx_patients_portal_user ON public.patients(portal_user_id) WHERE portal_user_id IS NOT NULL;
+CREATE INDEX idx_webhook_events_updated ON public.webhook_events(updated_at);
 CREATE INDEX idx_appointments_clinic_starts ON public.appointments(clinic_id, starts_at);
 CREATE INDEX idx_appointments_dentist_starts ON public.appointments(clinic_id, dentist_membership_id, starts_at);
 CREATE INDEX idx_appointments_reminder ON public.appointments(starts_at) WHERE status = 'confirmed' AND reminder_sent_at IS NULL;
 CREATE INDEX idx_clinical_visits_patient ON public.clinical_visits(clinic_id, patient_id, visit_at DESC);
+CREATE INDEX idx_clinical_visits_dentist ON public.clinical_visits(clinic_id, dentist_membership_id, visit_at DESC);
 CREATE INDEX idx_activity_logs_clinic_created ON public.clinic_activity_logs(clinic_id, created_at DESC);
 
 -- ============================================================================
@@ -257,3 +260,4 @@ CREATE TRIGGER trg_schedule_requests_updated_at BEFORE UPDATE ON public.schedule
 CREATE TRIGGER trg_patients_updated_at BEFORE UPDATE ON public.patients FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_appointments_updated_at BEFORE UPDATE ON public.appointments FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_clinical_visits_updated_at BEFORE UPDATE ON public.clinical_visits FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_webhook_events_updated_at BEFORE UPDATE ON public.webhook_events FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();

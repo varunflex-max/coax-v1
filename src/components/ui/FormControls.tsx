@@ -21,15 +21,15 @@ function FieldWrapper({
     <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-slate-800"
+        className="block text-sm font-medium text-coax-text"
       >
         {label}
-        {required && <span className="ml-0.5 text-rose-600">*</span>}
+        {required && <span className="ml-0.5 text-coax-danger">*</span>}
       </label>
       {children}
-      {hint && !error && <p className="text-xs text-slate-500">{hint}</p>}
+      {hint && !error && <p className="text-xs text-coax-muted">{hint}</p>}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-rose-700">
+        <p id={`${id}-error`} role="alert" className="text-xs text-coax-danger">
           {error}
         </p>
       )}
@@ -67,9 +67,9 @@ export function Input({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-11 sm:h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 ${
-          error ? "border-rose-600" : "border-slate-300"
-        } disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
+        className={`h-11 sm:h-10 w-full rounded-md border bg-coax-surface px-3 text-sm text-coax-text placeholder:text-coax-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
+          error ? "border-coax-danger" : "border-coax-border-input"
+        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
         {...props}
       />
     </FieldWrapper>
@@ -106,9 +106,9 @@ export function Textarea({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`min-h-[96px] w-full rounded-md border bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 ${
-          error ? "border-rose-600" : "border-slate-300"
-        } disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
+        className={`min-h-[96px] w-full rounded-md border bg-coax-surface p-3 text-sm text-coax-text placeholder:text-coax-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
+          error ? "border-coax-danger" : "border-coax-border-input"
+        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
         {...props}
       />
     </FieldWrapper>
@@ -147,9 +147,9 @@ export function Select({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-11 sm:h-10 w-full rounded-md border bg-white px-3 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 ${
-          error ? "border-rose-600" : "border-slate-300"
-        } disabled:bg-slate-100 disabled:text-slate-500 ${className}`}
+        className={`h-11 sm:h-10 w-full rounded-md border bg-coax-surface px-3 text-sm text-coax-text transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
+          error ? "border-coax-danger" : "border-coax-border-input"
+        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
         {...props}
       >
         {options.map((opt) => (

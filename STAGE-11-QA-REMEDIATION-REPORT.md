@@ -15,7 +15,7 @@ Following project-owner approval of Change Requests `CR-001` through `CR-007`, a
 - **Fixed in Code, Pending Live Environment Verification:**
   - `BUG-005`: Migration `supabase/migrations/0004_rls_and_security_hardening.sql` has been **applied by the project owner**. Read-only `anon` RLS checks confirmed `0` rows (`[]`) returned on `patients`, `clinical_visits`, `clinic_memberships`, `staff_registration_codes`, `clinic_activity_logs`, `webhook_events`, and `rate_limits`. Authenticated cross-tenant/privilege-escalation write tests were not executed against the hosted project to avoid mutating live data.
   - `BUG-004`: Razorpay USD checkout and mid-cycle tier-upgrade endpoints implemented; **requires `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` sandbox keys in `.env.local` for live sandbox testing**.
-  - `BUG-008`: Resend lifecycle email dispatch added to `updateClinicAppointmentStatus()`; **live email delivery not triggered during QA**.
+  - `BUG-008`: Brevo lifecycle email dispatch added to `updateClinicAppointmentStatus()`; **live email delivery not triggered during QA**.
 
 ---
 
@@ -30,7 +30,7 @@ Following project-owner approval of Change Requests `CR-001` through `CR-007`, a
 | **BUG-006** | High (P1) | Open | **Verified (Fixed)** | Approved (`CR-005`) | `roles.ts` aligned with `0003_rls_and_security.sql`; verified in Vitest |
 | **BUG-004** | High (P1) | Open | **Fixed (Pending Sandbox Keys)** | Approved (`CR-006`) | `createSubscriptionCheckout()` & `createMidCycleUpgradeCheckout()` implemented; live sandbox blocked on missing keys |
 | **BUG-007** | Medium (P2) | Open | **Verified (Fixed)** | Low-risk | Playwright verifies `Page not found` on unknown clinic slug |
-| **BUG-008** | Medium (P2) | Open | **Fixed (Code Verified)** | Low-risk | `updateClinicAppointmentStatus()` dispatches Resend on `confirmed`/`cancelled`/`rescheduled` |
+| **BUG-008** | Medium (P2) | Open | **Fixed (Code Verified)** | Low-risk | `updateClinicAppointmentStatus()` dispatches Brevo on `confirmed`/`cancelled`/`rescheduled` |
 | **BUG-009A** | Medium (P2) | Open | **Verified (Fixed)** | Low-risk | Vitest verifies `sanitizeAuthRedirectPath()` blocks `//`, `/\`, and external URLs |
 | **BUG-009B** | Medium (P2) | Open | **Verified (Fallback) / Pending Live DB** | Approved (`CR-007`) | `checkRateLimit()` backed by `public.rate_limits` with in-memory fallback |
 
@@ -76,4 +76,4 @@ Following project-owner approval of Change Requests `CR-001` through `CR-007`, a
 
 - **Release Readiness Classification:** **Conditionally ready (Pending Authenticated RLS & Payment Sandbox Verification)** — all code-level P0/P1/P2 defects are resolved, `0004_rls_and_security_hardening.sql` is applied (with `anon` RLS verified returning `[]` across all private tables), and all automated suites pass, **but** production release must wait until:
   1. Authenticated cross-tenant & privilege-escalation RLS write tests (synthetic Manager, Dentist, Patient JWTs) are verified in an isolated staging Supabase project.
-  2. `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `CRON_SECRET` are provisioned in `.env.local` / Vercel and verified with Razorpay sandbox checkout *(deferred by project owner to final pre-release setup)*.
+  2. `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `CRON_SECRET` are provisioned in `.env.local` / Cloudflare Workers and verified with Razorpay sandbox checkout *(deferred by project owner to final pre-release setup)*.

@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { computeAvailableSlots, type TimeWindow } from "@/modules/scheduling/slots";
+import { clinicLocalToUtc } from "@/lib/time/clinic-time";
+import {
+  computeAvailableSlots,
+  windowContains,
+  type TimeWindow,
+} from "@/modules/scheduling/slots";
 import { AppError } from "@/server/errors/app-error";
 
 export const clinicSlotsQuerySchema = z.object({
@@ -25,44 +30,16 @@ function parseTimeToMinutes(timeStr: string): number {
 }
 
 /**
- * Converts a clinic-local date (YYYY-MM-DD) + minutes from midnight into a UTC Date,
- * accounting for the clinic's IANA timezone.
+ * Backwards-compatible server name for the shared clinic-local -> UTC
+ * converter. The implementation lives in `@/lib/time/clinic-time` so the
+ * browser booking flow and server scheduling always agree.
  */
 export function clinicLocalMinutesToUtc(
   dateStr: string,
   totalMinutes: number,
   timeZone: string,
 ): Date {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const hh = Math.floor(totalMinutes / 60);
-  const mm = totalMinutes % 60;
-  const naiveUtc = Date.UTC(y!, (m ?? 1) - 1, d!, hh, mm, 0, 0);
-
-  try {
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-    const parts = formatter.formatToParts(new Date(naiveUtc));
-    const get = (type: string) =>
-      Number(parts.find((p) => p.type === type)?.value ?? 0);
-    const tzYear = get("year");
-    const tzMonth = get("month");
-    const tzDay = get("day");
-    const tzHour = get("hour") === 24 ? 0 : get("hour");
-    const tzMinute = get("minute");
-    const renderedAsUtc = Date.UTC(tzYear, tzMonth - 1, tzDay, tzHour, tzMinute, 0, 0);
-    const offsetMs = renderedAsUtc - naiveUtc;
-    return new Date(naiveUtc - offsetMs);
-  } catch {
-    return new Date(naiveUtc);
-  }
+  return clinicLocalToUtc(dateStr, totalMinutes, timeZone);
 }
 
 export function getDayOfWeekInTimeZone(dateStr: string, timeZone: string): number {
@@ -81,9 +58,27 @@ export function getDayOfWeekInTimeZone(dateStr: string, timeZone: string): numbe
       Fri: 5,
       Sat: 6,
     };
-    return map[weekday] ?? midDayUtc.getUTCDay();
+    return map[weekday] ?? 0;
   } catch {
-    return midDayUtc.getUTCDay();
+    // Fallback: compute day of week directly in the target timezone
+    try {
+      const fallback = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        weekday: "short",
+      }).format(new Date(dateStr + "T12:00:00"));
+      const map: Record<string, number> = {
+        Sun: 0,
+        Mon: 1,
+        Tue: 2,
+        Wed: 3,
+        Thu: 4,
+        Fri: 5,
+        Sat: 6,
+      };
+      return map[fallback] ?? 0;
+    } catch {
+      return 0;
+    }
   }
 }
 
@@ -259,4 +254,162 @@ export async function getClinicAvailableSlots(
     timezone: timeZone,
     slots: allSlots,
   };
+}
+
+/**
+ * Validates one concrete appointment window against a dentist's weekly
+ * working hours, approved leave, and existing confirmed appointments.
+ *
+ * Unlike `getClinicAvailableSlots` (which enumerates grid-aligned bookable
+ * slots for the public booking page), this accepts any start time inside
+ * working hours. That is what staff approval of an approval-type request and
+ * patient-portal rescheduling need: the requested time may not sit on the
+ * slot grid, but it must still be inside working hours, off approved leave,
+ * and free of a conflicting confirmed appointment.
+ */
+export async function assertDentistAvailableForWindow(
+  clinicId: string,
+  params: {
+    dentistMembershipId: string;
+    startsAt: string;
+    endsAt: string;
+    /** Appointment being moved/confirmed, so it does not block itself. */
+    excludeAppointmentId?: string;
+  },
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const startsAt = new Date(params.startsAt);
+  const endsAt = new Date(params.endsAt);
+  if (
+    Number.isNaN(startsAt.getTime()) ||
+    Number.isNaN(endsAt.getTime()) ||
+    endsAt.getTime() <= startsAt.getTime()
+  ) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Appointment end time must be after its start time.",
+    );
+  }
+
+  const { data: clinic, error: clinicErr } = await admin
+    .from("clinics")
+    .select("id, timezone, status")
+    .eq("id", clinicId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (clinicErr || !clinic) {
+    throw new AppError("NOT_FOUND", "Clinic not found.");
+  }
+  if (clinic.status !== "active") {
+    throw new AppError("LOCKED", "Clinic is currently unavailable for booking.");
+  }
+  const timeZone = (clinic.timezone as string) || "UTC";
+
+  const { data: dentist, error: dentistErr } = await admin
+    .from("clinic_memberships")
+    .select("id")
+    .eq("id", params.dentistMembershipId)
+    .eq("clinic_id", clinicId)
+    .eq("status", "active")
+    .contains("roles", ["dentist"])
+    .maybeSingle();
+  if (dentistErr || !dentist) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Selected dentist does not belong to this clinic or is inactive.",
+    );
+  }
+
+  const dateYmd = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(startsAt);
+  const dayOfWeek = getDayOfWeekInTimeZone(dateYmd, timeZone);
+  const dayStartUtc = clinicLocalMinutesToUtc(dateYmd, 0, timeZone);
+  const dayEndUtc = clinicLocalMinutesToUtc(dateYmd, 24 * 60, timeZone);
+
+  const candidate: TimeWindow = {
+    startMinutes: utcIsoToLocalMinutes(
+      startsAt.toISOString(),
+      dayStartUtc,
+      dayEndUtc,
+    ),
+    endMinutes: utcIsoToLocalMinutes(
+      endsAt.toISOString(),
+      dayStartUtc,
+      dayEndUtc,
+    ),
+  };
+  if (candidate.endMinutes >= 24 * 60 && endsAt.getTime() > dayEndUtc.getTime()) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Appointments cannot run past the end of the clinic day.",
+    );
+  }
+
+  const { data: schedule } = await admin
+    .from("dentist_schedules")
+    .select("start_time, end_time")
+    .eq("clinic_id", clinicId)
+    .eq("dentist_membership_id", params.dentistMembershipId)
+    .eq("day_of_week", dayOfWeek)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (!schedule) {
+    throw new AppError(
+      "CONFLICT",
+      "The selected dentist does not work on that day.",
+    );
+  }
+
+  const workingWindow: TimeWindow = {
+    startMinutes: parseTimeToMinutes(schedule.start_time as string),
+    endMinutes: parseTimeToMinutes(schedule.end_time as string),
+  };
+  if (!windowContains(workingWindow, candidate)) {
+    throw new AppError(
+      "CONFLICT",
+      "The selected time is outside the dentist's working hours.",
+    );
+  }
+
+  const [{ data: approvedLeave }, { data: overlappingAppointments }] =
+    await Promise.all([
+      admin
+        .from("schedule_change_requests")
+        .select("starts_at, ends_at")
+        .eq("clinic_id", clinicId)
+        .eq("dentist_membership_id", params.dentistMembershipId)
+        .eq("status", "approved")
+        .lt("starts_at", endsAt.toISOString())
+        .gt("ends_at", startsAt.toISOString()),
+      admin
+        .from("appointments")
+        .select("id, starts_at, ends_at")
+        .eq("clinic_id", clinicId)
+        .eq("dentist_membership_id", params.dentistMembershipId)
+        .in("status", ["confirmed", "checked_in"])
+        .lt("starts_at", endsAt.toISOString())
+        .gt("ends_at", startsAt.toISOString()),
+    ]);
+
+  if ((approvedLeave ?? []).length > 0) {
+    throw new AppError(
+      "CONFLICT",
+      "The selected dentist is on approved leave at that time.",
+    );
+  }
+
+  const conflict = (overlappingAppointments ?? []).find(
+    (appt) => appt.id !== params.excludeAppointmentId,
+  );
+  if (conflict) {
+    throw new AppError(
+      "CONFLICT",
+      "The selected dentist already has an appointment at that time.",
+    );
+  }
 }

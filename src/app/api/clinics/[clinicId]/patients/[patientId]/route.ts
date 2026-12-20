@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/common";
 import { requireClinicPermission } from "@/server/authorization/rbac";
-import {
-  OptimisticConflictError,
-  updateClinicPatient,
-} from "@/modules/patients/service";
+import { updateClinicPatient } from "@/modules/patients/service";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
@@ -63,7 +60,10 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/patients/[patientId]",
+      method: "GET",
+    });
   }
 }
 
@@ -87,20 +87,9 @@ export async function PATCH(
       },
     });
   } catch (err) {
-    if (err instanceof OptimisticConflictError) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "CONFLICT",
-            message: err.message,
-            serverUpdatedAt: err.serverUpdatedAt,
-            serverRecord: err.serverRecord,
-          },
-        },
-        { status: 409 },
-      );
-    }
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/patients/[patientId]",
+      method: "PATCH",
+    });
   }
 }

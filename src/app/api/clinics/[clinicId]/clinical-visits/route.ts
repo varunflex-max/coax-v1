@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parsePaginationParams } from "@/lib/pagination";
 import { uuidSchema } from "@/lib/validation/common";
 import {
   createManualClinicalVisit,
   listPatientClinicalVisits,
   updateManualClinicalVisit,
 } from "@/modules/clinical-records/service";
-import { OptimisticConflictError } from "@/modules/patients/service";
 import { toErrorResponse } from "@/server/errors/app-error";
 
 export async function GET(
@@ -18,10 +18,15 @@ export async function GET(
     const patientId = uuidSchema.parse(
       request.nextUrl.searchParams.get("patientId"),
     );
-    const visits = await listPatientClinicalVisits(clinicId, patientId);
-    return NextResponse.json({ ok: true, data: visits });
+    const { limit, offset } = parsePaginationParams(request.nextUrl.searchParams);
+
+    const result = await listPatientClinicalVisits(clinicId, patientId, { limit, offset });
+    return NextResponse.json({ ok: true, data: result });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/clinical-visits",
+      method: "GET",
+    });
   }
 }
 
@@ -36,7 +41,10 @@ export async function POST(
     const visit = await createManualClinicalVisit(clinicId, body);
     return NextResponse.json({ ok: true, data: visit }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/clinical-visits",
+      method: "POST",
+    });
   }
 }
 
@@ -51,20 +59,9 @@ export async function PATCH(
     const visit = await updateManualClinicalVisit(clinicId, body);
     return NextResponse.json({ ok: true, data: visit });
   } catch (err) {
-    if (err instanceof OptimisticConflictError) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: {
-            code: "CONFLICT",
-            message: err.message,
-            serverUpdatedAt: err.serverUpdatedAt,
-            serverRecord: err.serverRecord,
-          },
-        },
-        { status: 409 },
-      );
-    }
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/clinical-visits",
+      method: "PATCH",
+    });
   }
 }

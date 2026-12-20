@@ -1,14 +1,28 @@
 import { z } from "zod";
+import {
+  buildPaginatedResponse,
+  normalizePagination,
+  type PaginatedResponse,
+  type PaginationParams,
+} from "@/lib/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireClinicPermission } from "@/server/authorization/rbac";
-import { AppError } from "@/server/errors/app-error";
+import { AppError, OptimisticConflictError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+
+export type { PaginatedResponse, PaginationParams };
 
 export const upsertPatientSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   email: z.string().email().optional().or(z.literal("")),
   phone: z.string().trim().min(6).max(40),
-  dateOfBirth: z.string().optional(),
+  // Empty string means "not provided"; otherwise the value must be a plain
+  // YYYY-MM-DD date, because the column is a PostgreSQL DATE.
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date of birth must be YYYY-MM-DD.")
+    .optional()
+    .or(z.literal("")),
   address: z.string().trim().max(240).optional(),
   emergencyContact: z.string().trim().max(160).optional(),
   medicalConditions: z.string().trim().max(1000).optional(),
@@ -20,52 +34,58 @@ export const updatePatientDraftSchema = upsertPatientSchema.partial().extend({
   baseUpdatedAt: z.string().nullable().optional(),
 });
 
-export class OptimisticConflictError extends Error {
-  readonly serverUpdatedAt: string;
-  readonly serverRecord: Record<string, unknown>;
-
-  constructor(
-    message: string,
-    serverUpdatedAt: string,
-    serverRecord: Record<string, unknown>,
-  ) {
-    super(message);
-    this.name = "OptimisticConflictError";
-    this.serverUpdatedAt = serverUpdatedAt;
-    this.serverRecord = serverRecord;
-  }
-}
+export { OptimisticConflictError };
 
 const appliedPatientDrafts = new Map<string, Record<string, unknown>>();
 
-export async function listClinicPatients(clinicId: string, search?: string) {
+interface ClinicPatientRow {
+  id: string;
+  clinic_id: string;
+  full_name: string;
+  email: string | null;
+  phone: string;
+  date_of_birth: string | null;
+  medical_conditions: string | null;
+  allergies: string | null;
+  created_at: string;
+}
+
+export async function listClinicPatients(
+  clinicId: string,
+  search?: string,
+  pagination?: PaginationParams
+): Promise<PaginatedResponse<ClinicPatientRow>> {
   await requireClinicPermission(clinicId, "patients:read");
   const supabase = await createSupabaseServerClient();
+
+  const { limit, offset } = normalizePagination(pagination);
 
   let query = supabase
     .from("patients")
     .select(
       "id, clinic_id, full_name, email, phone, date_of_birth, medical_conditions, allergies, created_at",
+      { count: "exact" }
     )
     .eq("clinic_id", clinicId)
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
-    .limit(50);
+    .range(offset, offset + limit - 1);
 
   if (search && search.trim()) {
-    const sanitized = search.trim().replace(/[,()*]/g, "");
+    const sanitized = search.trim().replace(/[,()*"]/g, "");
     if (sanitized) {
       const term = `%${sanitized}%`;
       query = query.or(`full_name.ilike.${term},phone.ilike.${term},email.ilike.${term}`);
     }
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) {
     throw new AppError("INTERNAL_ERROR", "Unable to load clinic patients.");
   }
 
-  return data ?? [];
+  const total = count ?? 0;
+  return buildPaginatedResponse(data ?? [], { limit, offset, total });
 }
 
 export async function createClinicPatient(clinicId: string, input: unknown) {
@@ -88,6 +108,14 @@ export async function createClinicPatient(clinicId: string, input: unknown) {
     })
     .select("*")
     .single();
+
+  if (error?.code === "23505") {
+    // Unique partial index on (clinic_id, lower(email)) — migration 0006.
+    throw new AppError(
+      "CONFLICT",
+      "A patient with this email already exists in this clinic.",
+    );
+  }
 
   if (error || !data) {
     throw new AppError("INTERNAL_ERROR", "Unable to create patient.");
@@ -175,6 +203,13 @@ export async function updateClinicPatient(
   const { data: updated, error: updateErr } = await updateQuery
     .select("*")
     .maybeSingle();
+
+  if (updateErr?.code === "23505") {
+    throw new AppError(
+      "CONFLICT",
+      "A patient with this email already exists in this clinic.",
+    );
+  }
 
   if (updateErr) {
     throw new AppError("INTERNAL_ERROR", "Unable to update patient.");

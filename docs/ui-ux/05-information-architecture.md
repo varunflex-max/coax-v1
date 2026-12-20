@@ -10,7 +10,7 @@
 7. **Platform Admin Portal (`/platform-admin`):** Multi-tenant clinic/subscription oversight only.
 
 ## 2. Admin Navigation Structure (`/site/[slug]/admin/*`)
-- **Top Bar:** Left = COAX mark + **Clinic Switcher** (*"Active Clinic"*). Right = **Role Badge(s)** + **User Account Menu** (plus `OfflineStatusBanner` when offline/syncing).
+- **Top Bar:** Left = COAX mark + **Clinic Switcher** (*"Active Clinic"*). Right = **Role Badge(s)** + **User Account Menu**.
 - **Left Sidebar (`240px` desktop, slide-over drawer on mobile):**
   - `Dashboard` (`/admin`) — All clinic roles
   - `Appointments` (`/admin/appointments`) — All clinic roles

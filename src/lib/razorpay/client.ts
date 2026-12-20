@@ -1,6 +1,46 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getServerEnv } from "@/lib/env";
 import { AppError } from "@/server/errors/app-error";
+
+const RAZORPAY_API_BASE = "https://api.razorpay.com/v1";
+const RAZORPAY_REQUEST_TIMEOUT_MS = 10_000;
+
+function razorpayAuthHeader(keyId: string, keySecret: string): string {
+  return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`;
+}
+
+/**
+ * Sends a server-to-server Razorpay API request with a bounded timeout.
+ * Network errors and aborts are mapped to a generic INTERNAL_ERROR so
+ * credentials and provider payloads never leak to callers or logs.
+ */
+async function razorpayApiFetch(
+  path: string,
+  init: RequestInit,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    RAZORPAY_REQUEST_TIMEOUT_MS,
+  );
+
+  try {
+    return await fetch(`${RAZORPAY_API_BASE}${path}`, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new AppError("INTERNAL_ERROR", "Razorpay request timed out.");
+    }
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Unable to reach the Razorpay API.",
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Verifies Razorpay webhook authenticity using HMAC-SHA256 and timingSafeEqual.
@@ -47,14 +87,14 @@ export async function createRazorpayOrder(params: {
   }
 
   const amountCents = Math.round(params.amountUsd * 100);
-  const auth = Buffer.from(
-    `${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`,
-  ).toString("base64");
 
-  const res = await fetch("https://api.razorpay.com/v1/orders", {
+  const res = await razorpayApiFetch("/orders", {
     method: "POST",
     headers: {
-      Authorization: `Basic ${auth}`,
+      Authorization: razorpayAuthHeader(
+        env.RAZORPAY_KEY_ID,
+        env.RAZORPAY_KEY_SECRET,
+      ),
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -72,7 +112,23 @@ export async function createRazorpayOrder(params: {
     );
   }
 
-  const json = (await res.json()) as { id: string };
+  let json: { id?: string };
+  try {
+    json = (await res.json()) as { id?: string };
+  } catch {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Unable to read Razorpay order response.",
+    );
+  }
+
+  if (!json.id) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Unable to read Razorpay order response.",
+    );
+  }
+
   return {
     orderId: json.id,
     keyId: env.RAZORPAY_KEY_ID,
@@ -103,26 +159,37 @@ export async function fetchRazorpayOrder(
     );
   }
 
-  const auth = Buffer.from(
-    `${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`,
-  ).toString("base64");
-
-  const res = await fetch(
-    `https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`,
+  const res = await razorpayApiFetch(
+    `/orders/${encodeURIComponent(orderId)}`,
     {
       method: "GET",
-      headers: { Authorization: `Basic ${auth}` },
+      headers: {
+        Authorization: razorpayAuthHeader(
+          env.RAZORPAY_KEY_ID,
+          env.RAZORPAY_KEY_SECRET,
+        ),
+      },
     },
   );
 
   if (!res.ok) {
+    // A provider-side failure (404/5xx) is not an auth failure of the caller:
+    // mapping it to 401 would stop legitimate retries (e.g. webhook
+    // redelivery) and mislead clients. Use a generic 500 instead.
     throw new AppError(
-      "UNAUTHORIZED",
+      "INTERNAL_ERROR",
       "Unable to verify Razorpay order details.",
     );
   }
 
-  return (await res.json()) as RazorpayOrderDetails;
+  try {
+    return (await res.json()) as RazorpayOrderDetails;
+  } catch {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Unable to read Razorpay order details.",
+    );
+  }
 }
 
 /**

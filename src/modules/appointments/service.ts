@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
-import { getClinicAvailableSlots } from "@/modules/scheduling/service";
+import { formatClinicDateTimeLabel } from "@/lib/time/clinic-time";
+import {
+  assertDentistAvailableForWindow,
+  getClinicAvailableSlots,
+} from "@/modules/scheduling/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
@@ -102,34 +106,6 @@ export async function createPublicClinicBooking(
     }
   }
 
-  // Find or create clinic-scoped patient record
-  const { data: existingPatient } = await admin
-    .from("patients")
-    .select("id")
-    .eq("clinic_id", clinicId)
-    .eq("email", parsed.email.toLowerCase())
-    .is("deleted_at", null)
-    .maybeSingle();
-
-  let patientId = existingPatient?.id as string | undefined;
-  if (!patientId) {
-    const { data: createdPatient, error: patErr } = await admin
-      .from("patients")
-      .insert({
-        clinic_id: clinicId,
-        full_name: parsed.fullName,
-        email: parsed.email.toLowerCase(),
-        phone: parsed.phone,
-      })
-      .select("id")
-      .single();
-
-    if (patErr || !createdPatient) {
-      throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
-    }
-    patientId = createdPatient.id as string;
-  }
-
   const isInstant = Boolean(treatment.is_instant_bookable);
   if (isInstant && !parsed.dentistMembershipId) {
     throw new AppError(
@@ -161,6 +137,57 @@ export async function createPublicClinicBooking(
         "CONFLICT",
         "Selected time slot is unavailable or outside dentist working hours.",
       );
+    }
+  } else if (parsed.dentistMembershipId) {
+    // Approval-type requests with a chosen dentist must still land inside
+    // working hours, off approved leave, and clear of confirmed bookings.
+    // Without this check a requested appointment could be approved into an
+    // impossible slot that no later guard would catch.
+    await assertDentistAvailableForWindow(clinicId, {
+      dentistMembershipId: parsed.dentistMembershipId,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+    });
+  }
+
+  // Find or create the clinic-scoped patient record only after the booking
+  // request has passed validation, so rejected bookings never leave orphans.
+  const normalizedEmail = parsed.email.toLowerCase();
+  const findExistingPatient = async () => {
+    const { data } = await admin
+      .from("patients")
+      .select("id")
+      .eq("clinic_id", clinicId)
+      .eq("email", normalizedEmail)
+      .is("deleted_at", null)
+      .maybeSingle();
+    return data?.id as string | undefined;
+  };
+
+  let patientId = await findExistingPatient();
+  if (!patientId) {
+    const { data: createdPatient, error: patErr } = await admin
+      .from("patients")
+      .insert({
+        clinic_id: clinicId,
+        full_name: parsed.fullName,
+        email: normalizedEmail,
+        phone: parsed.phone,
+      })
+      .select("id")
+      .single();
+
+    if (patErr?.code === "23505") {
+      // Concurrent booking created the same patient row first.
+      patientId = await findExistingPatient();
+    } else if (patErr || !createdPatient) {
+      throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
+    } else {
+      patientId = createdPatient.id as string;
+    }
+
+    if (!patientId) {
+      throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
     }
   }
 
@@ -204,7 +231,10 @@ export async function createPublicClinicBooking(
     clinicName: clinic.name ?? "Your Dental Clinic",
     patientName: parsed.fullName,
     treatmentName: treatment.name,
-    dateTimeLabel: startsAt.toUTCString(),
+    dateTimeLabel: formatClinicDateTimeLabel(
+      startsAt.toISOString(),
+      clinic.timezone as string | undefined,
+    ),
     event: isInstant ? "confirmed" : "requested",
   });
 
@@ -238,22 +268,46 @@ export async function updateClinicAppointmentStatus(
     }
   }
 
+  const { data: existingAppt, error: existingErr } = await supabase
+    .from("appointments")
+    .select("starts_at, ends_at, status, dentist_membership_id")
+    .eq("id", appointmentId)
+    .eq("clinic_id", clinicId)
+    .single();
+
+  if (existingErr || !existingAppt) {
+    throw new AppError("NOT_FOUND", "Appointment not found.");
+  }
+
+  // Status state machine: terminal appointments (completed/cancelled/no_show)
+  // are final, and a request must be confirmed before check-in/completion.
+  // Same-status patches stay allowed so staff can still move a confirmed
+  // appointment or reassign its dentist.
+  const ALLOWED_TRANSITIONS: Record<string, readonly string[]> = {
+    requested: ["confirmed", "cancelled", "no_show", "rescheduled"],
+    rescheduled: ["confirmed", "cancelled"],
+    confirmed: ["checked_in", "cancelled", "no_show", "rescheduled"],
+    checked_in: ["completed", "cancelled"],
+    completed: [],
+    cancelled: [],
+    no_show: [],
+  };
+  const currentStatus = existingAppt.status as string;
+  if (
+    parsed.status !== currentStatus &&
+    !(ALLOWED_TRANSITIONS[currentStatus] ?? []).includes(parsed.status)
+  ) {
+    throw new AppError(
+      "CONFLICT",
+      `An appointment cannot move from "${currentStatus}" to "${parsed.status}".`,
+    );
+  }
+
   let computedEndsAt: string | undefined;
   if (parsed.startsAt) {
     const nextStart = new Date(parsed.startsAt);
     if (Number.isNaN(nextStart.getTime())) {
       throw new AppError("VALIDATION_ERROR", "Invalid appointment start time.");
-    }
-
-    const { data: existingAppt, error: existingErr } = await supabase
-      .from("appointments")
-      .select("starts_at, ends_at")
-      .eq("id", appointmentId)
-      .eq("clinic_id", clinicId)
-      .single();
-
-    if (existingErr || !existingAppt) {
-      throw new AppError("NOT_FOUND", "Appointment not found.");
     }
 
     const durationMs =
@@ -262,6 +316,29 @@ export async function updateClinicAppointmentStatus(
     computedEndsAt = new Date(
       nextStart.getTime() + Math.max(durationMs, 5 * 60_000),
     ).toISOString();
+  }
+
+  // Whenever an appointment is confirmed, checked in, moved, or reassigned
+  // to a dentist, the resulting window must be workable: inside that
+  // dentist's hours, off approved leave, and clear of other confirmed
+  // bookings. The PostgreSQL exclusion constraint only covers the last of
+  // these, and only once both rows are confirmed.
+  const effectiveDentistId =
+    parsed.dentistMembershipId ??
+    (existingAppt.dentist_membership_id as string | null);
+  if (
+    effectiveDentistId &&
+    (parsed.status === "confirmed" ||
+      parsed.status === "checked_in" ||
+      parsed.startsAt ||
+      parsed.dentistMembershipId)
+  ) {
+    await assertDentistAvailableForWindow(clinicId, {
+      dentistMembershipId: effectiveDentistId,
+      startsAt: parsed.startsAt ?? existingAppt.starts_at,
+      endsAt: computedEndsAt ?? existingAppt.ends_at,
+      excludeAppointmentId: appointmentId,
+    });
   }
 
   const { data, error } = await supabase
@@ -281,7 +358,7 @@ export async function updateClinicAppointmentStatus(
     .eq("id", appointmentId)
     .eq("clinic_id", clinicId)
     .select(
-      "*, clinics(name), patients(full_name, email), treatments(name)",
+      "*, clinics(name, timezone), patients(full_name, email), treatments(name)",
     )
     .single();
 
@@ -323,7 +400,10 @@ export async function updateClinicAppointmentStatus(
         clinicName: clinic?.name ?? "Your Dental Clinic",
         patientName: patient.full_name ?? "Patient",
         treatmentName: treatment?.name ?? "Dental Appointment",
-        dateTimeLabel: new Date(data.starts_at).toUTCString(),
+        dateTimeLabel: formatClinicDateTimeLabel(
+          new Date(data.starts_at).toISOString(),
+          (clinic as { timezone?: string } | undefined)?.timezone,
+        ),
         event: parsed.status,
       });
     }

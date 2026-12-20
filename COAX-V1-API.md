@@ -24,7 +24,7 @@ All endpoints return JSON `{ ok: true, data }` or `{ ok: false, error: { code, m
 | `/api/clinics/[clinicId]/website` | `PATCH`, `POST` | Owner / Manager (`website:manage`, `treatments:manage`) | Updates website config or treatment catalogue |
 | `/api/platform-admin/clinics` | `GET`, `PATCH` | Platform Admin (`is_platform_admin`) | Lists clinics/subscriptions & suspends/reactivates clinics |
 | `/api/webhooks/razorpay` | `POST` | HMAC-SHA256 Signature | Idempotent Razorpay subscription webhook processor |
-| `/api/cron/appointment-reminders` | `GET` | `Bearer CRON_SECRET` | Dispatches 24-hour appointment reminders via Resend |
+| `/api/cron/appointment-reminders` | `GET` | `Bearer CRON_SECRET` | Dispatches 24-hour appointment reminders via Brevo (invoked by the Cloudflare Worker Cron Trigger) |
 
 ---
 
@@ -34,11 +34,17 @@ All endpoints return JSON `{ ok: true, data }` or `{ ok: false, error: { code, m
 - **Credentials:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server-only).
 - **Security:** User operations execute under cookie-bound JWT + RLS; system webhooks/cron/guest matching use `createSupabaseAdminClient()` strictly on the server.
 
-### 2.2 Resend (Transactional Email)
-- **Credentials:** `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (server-only).
+### 2.2 Brevo (Transactional Email)
+- **Credentials:** `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` (server-only).
+- **Adapter:** `src/lib/brevo/client.ts` uses native `fetch` to `api.brevo.com` with bounded retries and explicit `accepted` / `failed` / `skipped` outcomes.
 - **Templates (`src/modules/notifications/service.ts`):** Staff invite, booking request received, appointment confirmed, cancelled/rescheduled, and 24-hour reminder.
 - **Privacy & Reliability:** Never includes clinical notes or medical conditions; uses `withBoundedRetry()` and distinguishes `accepted`, `failed`, and `skipped` (when unconfigured).
 
 ### 2.3 Razorpay (USD Subscription Billing)
 - **Credentials:** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (server-only).
 - **Security & Idempotency:** `/api/webhooks/razorpay` verifies `x-razorpay-signature` via `crypto.timingSafeEqual` and deduplicates events against `public.webhook_events`.
+
+### 2.4 Cloudflare Workers (Hosting & Cron)
+- **Config:** `wrangler.jsonc` (`worker.ts` entrypoint, static assets binding, `WORKER_SELF_REFERENCE`, hourly Cron Trigger `0 * * * *`) and `open-next.config.ts`.
+- **Cron:** the Worker `scheduled` handler invokes `/api/cron/appointment-reminders` internally with `Authorization: Bearer $CRON_SECRET`. No external scheduler is used.
+- **Secrets:** configured as Worker env/secrets; local Worker preview reads `.dev.vars` (git-ignored).

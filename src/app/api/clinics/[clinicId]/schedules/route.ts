@@ -3,16 +3,40 @@ import { z } from "zod";
 import { hasClinicPermission } from "@/lib/auth/roles";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/common";
+import { clinicLocalMinutesToUtc } from "@/modules/scheduling/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
-const createLeaveSchema = z.object({
-  requestType: z.enum(["leave", "schedule_change"]),
-  startsAt: z.string().datetime(),
-  endsAt: z.string().datetime(),
-  reason: z.string().trim().max(500).optional(),
-});
+const dateOnlySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD.");
+
+/**
+ * Leave dates are submitted as clinic-local calendar dates, not instants.
+ * "13 Dec" means the dentist's whole working day at that clinic, which is a
+ * different UTC range in Tokyo than in New York. Timestamp input is still
+ * accepted for backwards compatibility.
+ */
+const createLeaveSchema = z
+  .object({
+    requestType: z.enum(["leave", "schedule_change"]),
+    startDate: dateOnlySchema.optional(),
+    endDate: dateOnlySchema.optional(),
+    startsAt: z.string().datetime().optional(),
+    endsAt: z.string().datetime().optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .refine(
+    (value) =>
+      (value.startDate !== undefined && value.endDate !== undefined) ||
+      (value.startsAt !== undefined && value.endsAt !== undefined),
+    {
+      message:
+        "Provide either startDate/endDate or startsAt/endsAt for the request.",
+      path: ["startDate"],
+    },
+  );
 
 const reviewLeaveSchema = z.object({
   requestId: z.string().uuid(),
@@ -54,7 +78,10 @@ export async function GET(
       },
     });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/schedules",
+      method: "GET",
+    });
   }
 }
 
@@ -77,22 +104,54 @@ export async function POST(
     }
 
     const parsed = createLeaveSchema.parse(await request.json());
-    if (new Date(parsed.endsAt) <= new Date(parsed.startsAt)) {
+    const supabase = await createSupabaseServerClient();
+
+    let startsAt: string;
+    let endsAt: string;
+
+    if (parsed.startDate && parsed.endDate) {
+      const { data: clinic, error: clinicErr } = await supabase
+        .from("clinics")
+        .select("timezone")
+        .eq("id", clinicId)
+        .maybeSingle();
+
+      if (clinicErr || !clinic) {
+        throw new AppError("NOT_FOUND", "Clinic not found.");
+      }
+
+      const timeZone = (clinic.timezone as string) || "UTC";
+      // 00:00 on the first day through 24:00 on the last day, in clinic time.
+      startsAt = clinicLocalMinutesToUtc(
+        parsed.startDate,
+        0,
+        timeZone,
+      ).toISOString();
+      endsAt = clinicLocalMinutesToUtc(
+        parsed.endDate,
+        24 * 60,
+        timeZone,
+      ).toISOString();
+    } else {
+      startsAt = parsed.startsAt!;
+      endsAt = parsed.endsAt!;
+    }
+
+    if (new Date(endsAt) <= new Date(startsAt)) {
       throw new AppError(
         "VALIDATION_ERROR",
-        "End time must be after start time.",
+        "The last day of the request must be on or after the first day.",
       );
     }
 
-    const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase
       .from("schedule_change_requests")
       .insert({
         clinic_id: clinicId,
         dentist_membership_id: ctx.membershipId,
         request_type: parsed.requestType,
-        starts_at: parsed.startsAt,
-        ends_at: parsed.endsAt,
+        starts_at: startsAt,
+        ends_at: endsAt,
         reason: parsed.reason ?? null,
         status: "pending",
       })
@@ -114,7 +173,10 @@ export async function POST(
 
     return NextResponse.json({ ok: true, data }, { status: 201 });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/schedules",
+      method: "POST",
+    });
   }
 }
 
@@ -157,6 +219,9 @@ export async function PATCH(
 
     return NextResponse.json({ ok: true, data });
   } catch (err) {
-    return toErrorResponse(err);
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/schedules",
+      method: "PATCH",
+    });
   }
 }

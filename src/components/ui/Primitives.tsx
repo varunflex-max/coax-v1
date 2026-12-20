@@ -15,16 +15,18 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-lg border border-slate-200 bg-white p-5 shadow-xs ${className}`}
+      className={`rounded-lg border border-coax-border bg-coax-surface p-5 shadow-sm ${className}`}
     >
       {(title || description || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             {title && (
-              <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+              <h2 className="text-base font-semibold text-coax-text">
+                {title}
+              </h2>
             )}
             {description && (
-              <p className="mt-0.5 text-sm text-slate-600">{description}</p>
+              <p className="mt-0.5 text-sm text-coax-muted">{description}</p>
             )}
           </div>
           {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -43,11 +45,15 @@ export type BadgeTone =
   | "info";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: "bg-slate-100 text-slate-700 border-slate-200",
-  success: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  warning: "bg-amber-50 text-amber-800 border-amber-200",
-  danger: "bg-rose-50 text-rose-700 border-rose-200",
-  info: "bg-sky-50 text-sky-700 border-sky-200",
+  neutral:
+    "bg-coax-surface text-coax-muted border border-coax-border",
+  success:
+    "bg-coax-success-bg text-coax-success border border-coax-success-border",
+  warning:
+    "bg-coax-warning-bg text-coax-warning border border-coax-warning-border",
+  danger:
+    "bg-coax-danger-bg text-coax-danger border border-coax-danger-border",
+  info: "bg-coax-info-bg text-coax-info border border-coax-info-border",
 };
 
 export function StatusBadge({
@@ -77,10 +83,10 @@ export function Alert({
   children: React.ReactNode;
 }) {
   const styles = {
-    info: "border-sky-200 bg-sky-50 text-sky-900",
-    success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-    warning: "border-amber-200 bg-amber-50 text-amber-900",
-    danger: "border-rose-200 bg-rose-50 text-rose-900",
+    info: "border-coax-info-border bg-coax-info-bg text-coax-info",
+    success: "border-coax-success-border bg-coax-success-bg text-coax-success",
+    warning: "border-coax-warning-border bg-coax-warning-bg text-coax-warning",
+    danger: "border-coax-danger-border bg-coax-danger-bg text-coax-danger",
   }[tone];
 
   return (
@@ -104,10 +110,10 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-coax-border bg-coax-bg px-6 py-10 text-center">
       <div
         aria-hidden="true"
-        className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-teal-50 text-teal-700"
+        className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-coax-primary-tint text-coax-primary"
       >
         <svg
           width="20"
@@ -123,8 +129,8 @@ export function EmptyState({
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       </div>
-      <p className="text-sm font-semibold text-slate-900">{title}</p>
-      <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>
+      <p className="text-sm font-semibold text-coax-text">{title}</p>
+      <p className="mt-1 max-w-md text-sm text-coax-muted">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

@@ -12,6 +12,8 @@ export interface ActiveSubscriptionSummary {
   trial_ends_at?: string | null;
 }
 
+const CLINIC_COUNTS = [1, 2, 3, 4, 5];
+
 export function SubscriptionOptions({
   subscription,
   canAct,
@@ -32,18 +34,15 @@ export function SubscriptionOptions({
 }) {
   const [paidPlanType, setPaidPlanType] = React.useState<
     "monthly" | "six_month"
-  >(
-    subscription?.plan_type === "six_month" ? "six_month" : "monthly",
-  );
+  >(subscription?.plan_type === "six_month" ? "six_month" : "monthly");
   const [clinicLimit, setClinicLimit] = React.useState<number>(
     subscription?.clinic_limit ?? 1,
   );
 
   const selectedPriceUsd = getPlanPriceUsd(paidPlanType, clinicLimit);
   const isPaidActive =
-    subscription &&
-    (subscription.plan_type === "monthly" ||
-      subscription.plan_type === "six_month");
+    subscription?.plan_type === "monthly" ||
+    subscription?.plan_type === "six_month";
   const canUpgradeSize =
     Boolean(isPaidActive) &&
     Boolean(onUpgradeClinicSize) &&
@@ -53,46 +52,62 @@ export function SubscriptionOptions({
   return (
     <div className="space-y-4">
       {subscription && (
-        <div className="space-y-1.5 rounded-lg border border-teal-200 bg-teal-50 p-3.5 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold uppercase text-slate-900">
-              Active: {subscription.plan_type.replace("_", "-")} Plan
+        <div className="rounded-md border border-coax-border bg-coax-primary-tint px-3.5 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-coax-text">
+              {subscription.plan_type === "trial"
+                ? "7-day trial"
+                : `${subscription.plan_type === "six_month" ? "6-month" : "1-month"} plan`}
+              <span className="ml-2 font-normal text-coax-muted">
+                {subscription.clinic_limit} clinic
+                {subscription.clinic_limit > 1 ? "s" : ""}
+              </span>
             </span>
-            <StatusBadge label={subscription.status} tone="success" />
+            <StatusBadge
+              label={subscription.status}
+              tone={
+                subscription.status === "active" ||
+                subscription.status === "trialing"
+                  ? "success"
+                  : "warning"
+              }
+            />
           </div>
-          <p className="text-xs text-slate-700">
-            Clinic limit: {subscription.clinic_limit} clinic
-            {subscription.clinic_limit > 1 ? "s" : ""}
-            {subscription.trial_ends_at
-              ? ` · Trial ends ${new Date(subscription.trial_ends_at).toLocaleDateString()}`
-              : ""}
-          </p>
+          {subscription.trial_ends_at && (
+            <p className="mt-1 text-xs text-coax-muted">
+              Trial ends{" "}
+              {new Date(subscription.trial_ends_at).toLocaleDateString()}
+            </p>
+          )}
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {/* Option 1: 7-Day Free Trial */}
-        <div className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Option 1: 7-Day Free Trial
-              </h3>
-              <StatusBadge label="$0 · No Card" tone="info" />
-            </div>
-            <p className="text-xs text-slate-600">
-              Try COAX free for 7 days with 1 clinic. Upgrade to a paid
-              subscription anytime before or after the trial ends.
+      {/* Stacked on purpose: this component is rendered inside a narrow
+          column, so a nested 2-up grid squeezes labels into mid-word breaks. */}
+      <div className="grid gap-3">
+        <section className="rounded-md border border-coax-border p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold text-coax-text">
+              7-day free trial
+            </h3>
+            <p className="whitespace-nowrap text-sm font-semibold text-coax-text">
+              $0
+              <span className="ml-1 text-xs font-normal text-coax-subtle">
+                no card
+              </span>
             </p>
           </div>
-
-          <div className="mt-4">
+          <p className="mt-1 text-xs leading-relaxed text-coax-muted">
+            One clinic, full access for 7 days. Upgrade to a paid plan whenever
+            you are ready — your data stays put.
+          </p>
+          <div className="mt-3">
             {subscription?.plan_type === "trial" ? (
-              <p className="text-xs font-medium text-teal-700">
-                7-day free trial is currently active.
+              <p className="text-xs font-medium text-coax-primary">
+                Your trial is active.
               </p>
             ) : isPaidActive ? (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-coax-subtle">
                 You are already on a paid subscription.
               </p>
             ) : (
@@ -101,95 +116,93 @@ export function SubscriptionOptions({
                 variant="outline"
                 disabled={!canAct || busy}
                 onClick={() => void onStartTrial()}
-                className="w-full"
               >
-                {busy ? "Activating…" : "Activate 7-Day Free Trial"}
+                {busy ? "Activating…" : "Start free trial"}
               </Button>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* Option 2: Paid Subscription & Clinic Size Program */}
-        <div className="flex flex-col justify-between rounded-lg border border-teal-200 bg-teal-50/30 p-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Option 2: Paid Subscription
-              </h3>
-              <StatusBadge label={`$${selectedPriceUsd} USD`} tone="success" />
-            </div>
-
-            <div>
-              <p className="mb-1 text-xs font-medium text-slate-700">
-                Billing Cycle
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  aria-pressed={paidPlanType === "monthly"}
-                  onClick={() => setPaidPlanType("monthly")}
-                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                    paidPlanType === "monthly"
-                      ? "border-teal-700 bg-teal-700 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  1-Month Plan
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={paidPlanType === "six_month"}
-                  onClick={() => setPaidPlanType("six_month")}
-                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium ${
-                    paidPlanType === "six_month"
-                      ? "border-teal-700 bg-teal-700 text-white"
-                      : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  6-Month Plan
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-1 text-xs font-medium text-slate-700">
-                Clinic Size Program (1–{MAX_CLINICS_PER_ACCOUNT} Clinics)
-              </p>
-              <div className="grid grid-cols-5 gap-1.5">
-                {[1, 2, 3, 4, 5].map((count) => (
-                  <button
-                    key={count}
-                    type="button"
-                    aria-pressed={clinicLimit === count}
-                    onClick={() => setClinicLimit(count)}
-                    className={`rounded-md border py-1.5 text-xs font-medium ${
-                      clinicLimit === count
-                        ? "border-teal-700 bg-teal-700 text-white"
-                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {count}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-600">
-                Selected: {clinicLimit} clinic{clinicLimit > 1 ? "s" : ""} · $
-                {selectedPriceUsd} USD (
-                {paidPlanType === "monthly" ? "per month" : "for 6 months"})
-              </p>
-            </div>
+        <section className="rounded-md border border-coax-border bg-coax-bg/40 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold text-coax-text">Paid plan</h3>
+            <p className="whitespace-nowrap text-sm font-semibold text-coax-text">
+              ${selectedPriceUsd}
+              <span className="ml-1 text-xs font-normal text-coax-subtle">
+                USD {paidPlanType === "monthly" ? "/ month" : "/ 6 months"}
+              </span>
+            </p>
           </div>
 
-          <div className="mt-4 space-y-2">
+          <fieldset className="mt-3">
+            <legend className="mb-1.5 text-xs font-medium text-coax-muted">
+              Billing cycle
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["monthly", "1 month"],
+                  ["six_month", "6 months"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={paidPlanType === value}
+                  onClick={() => setPaidPlanType(value)}
+                  className={`h-11 whitespace-nowrap rounded-md border px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
+                    paidPlanType === value
+                      ? "border-coax-primary bg-coax-primary text-white"
+                      : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="mt-3">
+            <legend className="mb-1.5 text-xs font-medium text-coax-muted">
+              How many clinics?
+            </legend>
+            <div className="grid grid-cols-5 gap-1.5">
+              {CLINIC_COUNTS.map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  aria-pressed={clinicLimit === count}
+                  aria-label={`${count} clinic${count > 1 ? "s" : ""}`}
+                  onClick={() => setClinicLimit(count)}
+                  className={`h-11 rounded-md border text-xs font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
+                    clinicLimit === count
+                      ? "border-coax-primary bg-coax-primary text-white"
+                      : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
+                  }`}
+                >
+                  {count}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-coax-muted">
+              {paidPlanType === "monthly"
+                ? `$${selectedPriceUsd} USD per month for ${clinicLimit} clinic${clinicLimit > 1 ? "s" : ""}.`
+                : `$${selectedPriceUsd} USD for 6 months, covering ${clinicLimit} clinic${clinicLimit > 1 ? "s" : ""}.`}
+            </p>
+          </fieldset>
+
+          <div className="mt-3 space-y-2">
             <Button
               size="sm"
               disabled={!canAct || busy}
               onClick={() => void onStartPaidCheckout(paidPlanType, clinicLimit)}
-              className="w-full"
+              className="w-full whitespace-nowrap"
             >
               {busy
-                ? "Creating Order…"
-                : `Buy ${paidPlanType === "monthly" ? "1-Month" : "6-Month"} Plan ($${selectedPriceUsd} USD)`}
+                ? "Opening checkout…"
+                : isPaidActive
+                  ? "Pay for this plan"
+                  : `Continue to payment · $${selectedPriceUsd} USD`}
             </Button>
             {canUpgradeSize && onUpgradeClinicSize && (
               <Button
@@ -197,13 +210,18 @@ export function SubscriptionOptions({
                 variant="outline"
                 disabled={!canAct || busy}
                 onClick={() => void onUpgradeClinicSize(clinicLimit)}
-                className="w-full"
+                className="w-full whitespace-nowrap"
               >
-                Upgrade Existing Plan to {clinicLimit} Clinics
+                Upgrade tier to {clinicLimit} clinics
               </Button>
             )}
           </div>
-        </div>
+
+          <p className="mt-2.5 text-[11px] text-coax-subtle">
+            Up to {MAX_CLINICS_PER_ACCOUNT} clinics per account. Card details are
+            collected by Razorpay, never by COAX.
+          </p>
+        </section>
       </div>
     </div>
   );

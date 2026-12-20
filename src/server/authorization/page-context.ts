@@ -1,5 +1,9 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ClinicRole } from "@/lib/auth/roles";
+import {
+  detectSubscriptionLock,
+  type SubscriptionLockReason,
+} from "@/modules/subscriptions/status";
 import { getOptionalUser, type AuthenticatedUser } from "@/server/auth/session";
 
 export interface ClinicSummaryItem {
@@ -22,6 +26,12 @@ export type AdminPageAccessResult =
       membershipId: string;
       activeRoles: ClinicRole[];
       userClinics: ClinicSummaryItem[];
+      /**
+       * Non-null when the clinic's subscription no longer grants access. The
+       * API already rejects reads/writes in this state (423), so the shell must
+       * tell the user instead of failing every action silently.
+       */
+      subscriptionIssue: SubscriptionLockReason | null;
     };
 
 /**
@@ -40,7 +50,7 @@ export async function resolveClinicAdminPageContext(
 
   const { data: clinic, error: clinicErr } = await supabase
     .from("clinics")
-    .select("id, name, slug, timezone, status")
+    .select("id, name, slug, timezone, status, subscription_id")
     .eq("slug", slug)
     .is("deleted_at", null)
     .maybeSingle();
@@ -102,6 +112,29 @@ export async function resolveClinicAdminPageContext(
     })
     .filter((c): c is ClinicSummaryItem => Boolean(c));
 
+  // Mirror the API guard exactly so the shell can explain a 423 before it hits.
+  // Like the API guard, this must read via the service-role client: RLS only
+  // exposes the subscription to its owner, so a user-scoped read would return
+  // zero rows for every other staff member and hide the lock from them.
+  let subscriptionIssue: SubscriptionLockReason | null = null;
+  if (clinic.subscription_id) {
+    const admin = createSupabaseAdminClient();
+    const { data: sub } = await admin
+      .from("subscriptions")
+      .select("status, plan_type, trial_ends_at, current_period_end")
+      .eq("id", clinic.subscription_id)
+      .maybeSingle();
+
+    if (sub) {
+      subscriptionIssue = detectSubscriptionLock({
+        status: sub.status as string,
+        planType: sub.plan_type as string,
+        trialEndsAt: sub.trial_ends_at as string | null,
+        currentPeriodEnd: sub.current_period_end as string | null,
+      });
+    }
+  }
+
   return {
     status: "ok",
     user,
@@ -109,5 +142,6 @@ export async function resolveClinicAdminPageContext(
     membershipId: membership.id as string,
     activeRoles: roles,
     userClinics: userClinics.length > 0 ? userClinics : [clinicSummary],
+    subscriptionIssue,
   };
 }
