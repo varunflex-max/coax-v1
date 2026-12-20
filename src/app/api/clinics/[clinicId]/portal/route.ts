@@ -3,10 +3,12 @@ import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { uuidSchema } from "@/lib/validation/common";
 import { requireAuthenticatedUser } from "@/server/auth/session";
+import { fetchSubscriptionLockReason } from "@/server/authorization/rbac";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 import { assertDentistAvailableForWindow } from "@/modules/scheduling/service";
-import { assertSameOrigin } from "@/server/http/request";
+import { assertSameOrigin, getClientIp } from "@/server/http/request";
+import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 const portalActionSchema = z.object({
   appointmentId: z.string().uuid(),
@@ -23,7 +25,7 @@ async function resolvePortalPatientIds(
 ): Promise<string[]> {
   const { data: clinic } = await admin
     .from("clinics")
-    .select("id, status, deleted_at")
+    .select("id, status, deleted_at, subscription_id")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .maybeSingle();
@@ -33,6 +35,16 @@ async function resolvePortalPatientIds(
       "FORBIDDEN",
       "This clinic portal is currently unavailable.",
     );
+  }
+
+  if (clinic.subscription_id) {
+    const lockReason = await fetchSubscriptionLockReason(clinic.subscription_id);
+    if (lockReason) {
+      throw new AppError(
+        "LOCKED",
+        "This clinic portal is currently unavailable.",
+      );
+    }
   }
 
   // Email matching links a portal account to bookings made with that email.
@@ -68,13 +80,16 @@ async function resolvePortalPatientIds(
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
+    const ip = getClientIp(request);
+    await checkRateLimit(`portal:get:ip:${ip}`, 60, 60_000);
     const user = await requireAuthenticatedUser();
+    await checkRateLimit(`portal:get:user:${user.id}`, 60, 60_000);
     const admin = createSupabaseAdminClient();
     const patientIds = await resolvePortalPatientIds(admin, clinicId, user);
     if (patientIds.length === 0) {
@@ -111,7 +126,10 @@ export async function PATCH(
     assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
+    const ip = getClientIp(request);
+    await checkRateLimit(`portal:patch:ip:${ip}`, 30, 60_000);
     const user = await requireAuthenticatedUser();
+    await checkRateLimit(`portal:patch:user:${user.id}`, 20, 60_000);
     const parsed = portalActionSchema.parse(await request.json());
     const admin = createSupabaseAdminClient();
     const patientIds = await resolvePortalPatientIds(admin, clinicId, user);
@@ -190,7 +208,7 @@ export async function PATCH(
       .eq("clinic_id", clinicId)
       .in("patient_id", patientIds)
       .in("status", ["requested", "confirmed", "rescheduled"])
-      .select("*")
+      .select("id, starts_at, ends_at, status, booking_type, cancellation_reason")
       .maybeSingle();
 
     if (error?.code === "23P01") {

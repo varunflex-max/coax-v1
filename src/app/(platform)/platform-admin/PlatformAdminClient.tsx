@@ -130,23 +130,46 @@ export function PlatformAdminClient({
     return "neutral" as const;
   }
 
+  const activeCount = rows.filter((r) => r.status === "active").length;
+  const lockedCount = rows.filter((r) => r.status === "locked").length;
+  const suspendedCount = rows.filter((r) => r.status === "suspended").length;
+  const pendingVerifyCount = rows.filter(
+    (r) => r.verificationStatus === "pending",
+  ).length;
+
   return (
     <div className="min-h-screen bg-coax-bg">
-      <header className="border-b border-coax-border bg-coax-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+      <header className="coax-glass sticky top-0 z-30 border-b border-coax-border/80">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="text-lg font-bold text-coax-primary">COAX</span>
+            <span className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-coax-text">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-coax-primary text-white shadow-xs"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+              COAX
+            </span>
             <StatusBadge label="Platform Admin" tone="info" />
           </div>
-          <Link href="/" className="text-sm text-coax-muted hover:text-coax-primary-hover">
+          <Link
+            href="/"
+            className="inline-flex h-9 items-center rounded-full border border-coax-border-input bg-coax-surface px-4 text-xs font-semibold text-coax-text shadow-2xs transition-colors hover:bg-coax-bg"
+          >
             Exit to Landing
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-6 py-10">
+      <main className="animate-coax-fade-up mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
-          <h1 className="text-2xl font-bold text-coax-text">
+          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
+            Operator Console
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">
             COAX Platform Administration
           </h1>
           <p className="mt-1 text-sm text-coax-muted">
@@ -154,6 +177,45 @@ export function PlatformAdminClient({
             or reactivate clinics.
           </p>
         </div>
+
+        {/* Non-clinical aggregate stats strip (zero patient or clinical data) */}
+        <section
+          aria-label="Platform clinic summary"
+          className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div className="rounded-2xl border border-coax-border bg-coax-surface p-4 coax-card-shadow">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coax-subtle">
+              Total Clinics
+            </p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-coax-text">
+              {rows.length}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-coax-border bg-coax-surface p-4 coax-card-shadow">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coax-success">
+              Active
+            </p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-coax-text">
+              {activeCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-coax-border bg-coax-surface p-4 coax-card-shadow">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coax-warning">
+              Locked / Pending Verify
+            </p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-coax-text">
+              {lockedCount} <span className="text-sm font-medium text-coax-subtle">/ {pendingVerifyCount}</span>
+            </p>
+          </div>
+          <div className="rounded-2xl border border-coax-border bg-coax-surface p-4 coax-card-shadow">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coax-danger">
+              Suspended
+            </p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-coax-text">
+              {suspendedCount}
+            </p>
+          </div>
+        </section>
 
         <Alert tone="info">
           Privacy boundary: Platform Administrators have zero access to private

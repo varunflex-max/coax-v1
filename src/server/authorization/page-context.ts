@@ -1,9 +1,8 @@
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { unwrapRelation } from "@/lib/supabase/relations";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ClinicRole } from "@/lib/auth/roles";
-import {
-  detectSubscriptionLock,
-  type SubscriptionLockReason,
-} from "@/modules/subscriptions/status";
+import type { SubscriptionLockReason } from "@/modules/subscriptions/status";
+import { fetchSubscriptionLockReason } from "@/server/authorization/rbac";
 import { getOptionalUser, type AuthenticatedUser } from "@/server/auth/session";
 
 export interface ClinicSummaryItem {
@@ -100,7 +99,7 @@ export async function resolveClinicAdminPageContext(
 
   const userClinics: ClinicSummaryItem[] = (allMemberships ?? [])
     .map((m) => {
-      const c = Array.isArray(m.clinics) ? m.clinics[0] : m.clinics;
+      const c = unwrapRelation(m.clinics);
       if (!c) return null;
       return {
         id: c.id as string,
@@ -113,27 +112,9 @@ export async function resolveClinicAdminPageContext(
     .filter((c): c is ClinicSummaryItem => Boolean(c));
 
   // Mirror the API guard exactly so the shell can explain a 423 before it hits.
-  // Like the API guard, this must read via the service-role client: RLS only
-  // exposes the subscription to its owner, so a user-scoped read would return
-  // zero rows for every other staff member and hide the lock from them.
-  let subscriptionIssue: SubscriptionLockReason | null = null;
-  if (clinic.subscription_id) {
-    const admin = createSupabaseAdminClient();
-    const { data: sub } = await admin
-      .from("subscriptions")
-      .select("status, plan_type, trial_ends_at, current_period_end")
-      .eq("id", clinic.subscription_id)
-      .maybeSingle();
-
-    if (sub) {
-      subscriptionIssue = detectSubscriptionLock({
-        status: sub.status as string,
-        planType: sub.plan_type as string,
-        trialEndsAt: sub.trial_ends_at as string | null,
-        currentPeriodEnd: sub.current_period_end as string | null,
-      });
-    }
-  }
+  const subscriptionIssue: SubscriptionLockReason | null = clinic.subscription_id
+    ? await fetchSubscriptionLockReason(clinic.subscription_id)
+    : null;
 
   return {
     status: "ok",

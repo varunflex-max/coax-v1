@@ -36,6 +36,95 @@ export function useClinicAdminContext(): ClinicAdminContextValue {
   return ctx;
 }
 
+function getInitials(email: string): string {
+  const local = email.split("@")[0] ?? "U";
+  const parts = local.split(/[._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
+  }
+  return local.slice(0, 2).toUpperCase();
+}
+
+function NavIcon({ label }: { label: string }) {
+  const lower = label.toLowerCase();
+  const common = {
+    "aria-hidden": true as const,
+    className: "h-4 w-4 shrink-0",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.85,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+
+  if (lower.includes("appointment")) {
+    return (
+      <svg {...common}>
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
+      </svg>
+    );
+  }
+  if (lower.includes("patient")) {
+    return (
+      <svg {...common}>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+    );
+  }
+  if (lower.includes("schedule")) {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+    );
+  }
+  if (lower.includes("staff")) {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+      </svg>
+    );
+  }
+  if (lower.includes("billing")) {
+    return (
+      <svg {...common}>
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M2 10h20" />
+      </svg>
+    );
+  }
+  if (lower.includes("website") || lower.includes("site")) {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+      </svg>
+    );
+  }
+  if (lower.includes("verif")) {
+    return (
+      <svg {...common}>
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <path d="M9 12l2 2 4-4" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+
 export function AdminShell({
   clinic,
   userClinics,
@@ -91,15 +180,15 @@ export function AdminShell({
   return (
     <ClinicAdminContext.Provider value={{ clinic, activeRoles, userEmail }}>
       <div className="min-h-screen bg-coax-bg">
-        <header className="sticky top-0 z-30 border-b border-coax-border bg-coax-surface">
-          <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
+        <header className="coax-glass sticky top-0 z-30 border-b border-coax-border/80">
+          <div className="flex h-16 items-center gap-3 px-4 sm:px-6">
             <button
               type="button"
               aria-label="Open navigation menu"
               aria-expanded={mobileOpen}
               aria-controls="admin-sidebar"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-coax-border-input text-coax-text hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary lg:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-coax-border-input bg-coax-surface text-coax-text shadow-2xs transition-colors hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary lg:hidden"
             >
               <svg
                 aria-hidden="true"
@@ -117,9 +206,25 @@ export function AdminShell({
 
             <Link
               href="/"
-              className="text-base font-semibold tracking-tight text-coax-primary"
+              className="inline-flex items-center gap-2 rounded-xl text-base font-bold tracking-tight text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
             >
-              COAX
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-coax-primary text-white shadow-xs transition-transform duration-150 hover:scale-105"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </span>
+              <span className="hidden sm:inline">COAX</span>
             </Link>
 
             <span aria-hidden="true" className="h-5 w-px bg-coax-border" />
@@ -131,7 +236,7 @@ export function AdminShell({
               id="clinic-switcher"
               value={clinic.slug}
               onChange={(e) => router.push(`/site/${e.target.value}/admin`)}
-              className="h-11 max-w-[12rem] rounded-md border border-coax-border-input bg-coax-surface px-2.5 text-sm font-medium text-coax-text focus:outline-none focus:ring-2 focus:ring-coax-primary sm:h-9"
+              className="h-11 max-w-[13.5rem] rounded-xl border border-coax-border-input bg-coax-surface px-3 text-sm font-medium text-coax-text shadow-2xs transition-colors hover:border-coax-border-strong focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/20 sm:h-9"
             >
               {userClinics.map((c) => (
                 <option key={c.id} value={c.slug}>
@@ -140,24 +245,42 @@ export function AdminShell({
               ))}
             </select>
 
-            <div className="ml-auto flex items-center gap-2 sm:gap-3">
-              <span className="hidden max-w-[14rem] truncate text-xs text-coax-muted md:inline">
-                {userEmail}
-              </span>
-              <StatusBadge
-                label={activeRoles.join(", ")}
-                tone="neutral"
-              />
+            <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+              <div className="hidden items-center gap-2 rounded-full border border-coax-border bg-coax-bg/80 py-1 pr-3 pl-1 md:flex">
+                <span
+                  aria-hidden="true"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-coax-primary-soft text-[11px] font-bold text-coax-primary-deep"
+                >
+                  {getInitials(userEmail)}
+                </span>
+                <span className="max-w-[11rem] truncate text-xs font-medium text-coax-muted">
+                  {userEmail}
+                </span>
+              </div>
+              <StatusBadge label={activeRoles.join(", ")} tone="info" />
               <Link
                 href={`/site/${clinic.slug}`}
-                className="hidden rounded-md px-2.5 py-1.5 text-xs font-medium text-coax-text hover:bg-coax-bg sm:inline-flex"
+                className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full border border-transparent px-3 text-xs font-medium text-coax-muted transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
               >
-                View site
+                <span>View site</span>
+                <svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M7 17L17 7M7 7h10v10" />
+                </svg>
               </Link>
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="inline-flex min-h-11 items-center rounded-md border border-coax-border-input px-2.5 py-1.5 text-xs font-medium text-coax-text hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-0"
+                className="inline-flex min-h-11 items-center rounded-full border border-coax-border-input bg-coax-surface px-3.5 py-1.5 text-xs font-medium text-coax-text shadow-2xs transition-[background-color,border-color,transform] duration-150 hover:bg-coax-bg hover:border-coax-border-strong active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-9"
               >
                 Sign out
               </button>
@@ -165,29 +288,36 @@ export function AdminShell({
           </div>
         </header>
 
-        <div className="mx-auto flex max-w-7xl">
+        <div className="mx-auto flex max-w-[1440px] gap-0 lg:gap-6 lg:px-5 lg:py-5">
           {mobileOpen && (
             <div
               aria-hidden="true"
               onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-30 bg-coax-scrim lg:hidden"
+              className="animate-coax-fade-in fixed inset-0 z-30 bg-coax-scrim backdrop-blur-[2px] lg:hidden"
             />
           )}
+
+          {/* Rounded floating sidebar rail on desktop (Tasky inspired) */}
           <aside
             id="admin-sidebar"
             className={`${
               mobileOpen
-                ? "animate-coax-slide-in-left fixed inset-y-0 left-0 z-40 block w-64 shadow-xl"
+                ? "animate-coax-slide-in-left fixed inset-y-0 left-0 z-40 block w-68 shadow-2xl"
                 : "hidden"
-            } shrink-0 border-r border-coax-border bg-coax-surface px-3 py-4 lg:static lg:block lg:w-60`}
+            } coax-card-shadow shrink-0 border-r border-coax-border bg-coax-surface px-3 py-5 lg:sticky lg:top-[5.25rem] lg:block lg:h-fit lg:max-h-[calc(100vh-6.5rem)] lg:w-60 lg:overflow-y-auto lg:rounded-2xl lg:border`}
           >
-            <div className="mb-3 flex items-center justify-between px-1 lg:hidden">
-              <span className="text-sm font-semibold text-coax-text">Menu</span>
+            <div className="mb-5 flex items-center justify-between px-2 lg:hidden">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-coax-text">
+                  {clinic.name}
+                </p>
+                <p className="truncate text-xs text-coax-subtle">{userEmail}</p>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-coax-muted hover:bg-coax-bg"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-coax-muted hover:bg-coax-bg"
               >
                 <svg
                   aria-hidden="true"
@@ -204,13 +334,13 @@ export function AdminShell({
               </button>
             </div>
 
-            <nav aria-label="Clinic admin navigation" className="space-y-5">
+            <nav aria-label="Clinic admin navigation" className="space-y-6">
               {groupedNav.map((section) => (
                 <div key={section.group}>
-                  <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wide text-coax-subtle">
+                  <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-coax-subtle">
                     {section.group}
                   </p>
-                  <ul className="space-y-0.5">
+                  <ul className="space-y-1">
                     {section.items.map((item) => {
                       const href = `${basePath}${item.hrefSuffix}`;
                       const isActive =
@@ -223,13 +353,14 @@ export function AdminShell({
                             href={href}
                             onClick={() => setMobileOpen(false)}
                             aria-current={isActive ? "page" : undefined}
-                            className={`block rounded-md px-3 py-2.5 text-sm font-medium transition-colors sm:py-2 ${
+                            className={`group relative flex items-center gap-2.5 rounded-full px-3.5 py-2.5 text-sm font-medium transition-[color,background-color,box-shadow,transform] duration-150 sm:py-2 ${
                               isActive
-                                ? "bg-coax-primary-tint text-coax-primary"
-                                : "text-coax-muted hover:bg-coax-bg"
+                                ? "coax-nav-indicator bg-coax-primary text-white shadow-xs"
+                                : "text-coax-muted hover:bg-coax-surface-muted hover:text-coax-text"
                             }`}
                           >
-                            {item.label}
+                            <NavIcon label={item.label} />
+                            <span className="truncate">{item.label}</span>
                           </Link>
                         </li>
                       );
@@ -238,17 +369,40 @@ export function AdminShell({
                 </div>
               ))}
             </nav>
+
+            <div className="mt-6 border-t border-coax-border pt-4">
+              <Link
+                href={`/site/${clinic.slug}/book`}
+                onClick={() => setMobileOpen(false)}
+                className="coax-arrow-nudge flex items-center justify-between rounded-xl border border-coax-primary/15 bg-coax-primary-tint px-3.5 py-2.5 text-xs font-semibold text-coax-primary transition-colors hover:bg-coax-primary-soft/60"
+              >
+                <span>Public booking link</span>
+                <svg
+                  aria-hidden="true"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M7 17L17 7M8 7h9v9" />
+                </svg>
+              </Link>
+            </div>
           </aside>
 
-          <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
+          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-0 lg:py-0">
             {lockCopy && (
-              <div className="mb-4">
+              <div className="mb-6">
                 <Alert tone="warning" title={lockCopy.title}>
                   <p>{lockCopy.body}</p>
                   {canManageBilling ? (
                     <Link
                       href={`${basePath}/billing`}
-                      className="mt-2 inline-block font-semibold text-amber-900 underline underline-offset-2"
+                      className="mt-2 inline-block font-semibold text-coax-warning underline underline-offset-2"
                     >
                       Review plans and renew
                     </Link>
@@ -260,7 +414,9 @@ export function AdminShell({
                 </Alert>
               </div>
             )}
-            {children}
+            <div key={pathname} className="animate-coax-fade-up">
+              {children}
+            </div>
           </main>
         </div>
       </div>

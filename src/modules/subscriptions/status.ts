@@ -47,12 +47,12 @@ export function detectSubscriptionLock(
 
   if (input.planType === "trial") {
     const trialEnds = toTime(input.trialEndsAt);
-    if (trialEnds !== null && trialEnds < nowMs) return "trial_expired";
+    if (trialEnds !== null && trialEnds <= nowMs) return "trial_expired";
     return null;
   }
 
   const periodEnds = toTime(input.currentPeriodEnd);
-  if (periodEnds !== null && periodEnds < nowMs) return "billing_period_ended";
+  if (periodEnds !== null && periodEnds <= nowMs) return "billing_period_ended";
 
   return null;
 }

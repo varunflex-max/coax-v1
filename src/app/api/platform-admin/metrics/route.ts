@@ -14,52 +14,18 @@ export async function GET() {
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
     const [
-      { count: totalClinics },
-      { count: activeClinics },
-      { count: lockedClinics },
-      { count: suspendedClinics },
-      { count: trialingSubs },
-      { count: activeSubs },
-      { count: pastDueSubs },
-      { count: cancelledSubs },
+      { data: clinicRows },
+      { data: subscriptionRows },
       { count: appointmentsLast24h },
       { count: webhookEventsLast24h },
     ] = await Promise.all([
       admin
         .from("clinics")
-        .select("id", { count: "exact", head: true })
-        .is("deleted_at", null),
-      admin
-        .from("clinics")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "active")
-        .is("deleted_at", null),
-      admin
-        .from("clinics")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "locked")
-        .is("deleted_at", null),
-      admin
-        .from("clinics")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "suspended")
+        .select("status")
         .is("deleted_at", null),
       admin
         .from("subscriptions")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "trialing"),
-      admin
-        .from("subscriptions")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "active"),
-      admin
-        .from("subscriptions")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "past_due"),
-      admin
-        .from("subscriptions")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "cancelled"),
+        .select("status"),
       admin
         .from("appointments")
         .select("id", { count: "exact", head: true })
@@ -70,22 +36,37 @@ export async function GET() {
         .gte("processed_at", since24h),
     ]);
 
+    const clinicCounts = { total: 0, active: 0, locked: 0, suspended: 0 };
+    for (const row of clinicRows ?? []) {
+      clinicCounts.total += 1;
+      if (row.status === "active") clinicCounts.active += 1;
+      else if (row.status === "locked") clinicCounts.locked += 1;
+      else if (row.status === "suspended") clinicCounts.suspended += 1;
+    }
+
+    const subCounts = {
+      trialing: 0,
+      active: 0,
+      pastDue: 0,
+      expired: 0,
+      locked: 0,
+      cancelled: 0,
+    };
+    for (const row of subscriptionRows ?? []) {
+      if (row.status === "trialing") subCounts.trialing += 1;
+      else if (row.status === "active") subCounts.active += 1;
+      else if (row.status === "past_due") subCounts.pastDue += 1;
+      else if (row.status === "expired") subCounts.expired += 1;
+      else if (row.status === "locked") subCounts.locked += 1;
+      else if (row.status === "cancelled") subCounts.cancelled += 1;
+    }
+
     return NextResponse.json(
       {
         ok: true,
         data: {
-          clinics: {
-            total: totalClinics ?? 0,
-            active: activeClinics ?? 0,
-            locked: lockedClinics ?? 0,
-            suspended: suspendedClinics ?? 0,
-          },
-          subscriptions: {
-            trialing: trialingSubs ?? 0,
-            active: activeSubs ?? 0,
-            pastDue: pastDueSubs ?? 0,
-            cancelled: cancelledSubs ?? 0,
-          },
+          clinics: clinicCounts,
+          subscriptions: subCounts,
           operationsLast24h: {
             appointmentsCreated: appointmentsLast24h ?? 0,
             webhookEventsProcessed: webhookEventsLast24h ?? 0,

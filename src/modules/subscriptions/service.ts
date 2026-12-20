@@ -260,6 +260,196 @@ export async function createMidCycleUpgradeCheckout(input: unknown) {
 }
 
 /**
+ * Clears an abandoned mid-cycle tier upgrade so the owner can choose a
+ * different target clinic limit without support intervention.
+ */
+/**
+ * Best-effort durable billing history writer. Idempotent on razorpay_payment_id.
+ * Never throws so a logging failure cannot block entitlement activation.
+ */
+async function recordSubscriptionPayment(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  params: {
+    subscriptionId: string;
+    ownerUserId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    amountCents: number;
+    planType: Exclude<PlanType, "trial">;
+    clinicLimit: number;
+    kind: "subscription" | "upgrade";
+  },
+): Promise<void> {
+  try {
+    await admin.from("payments").upsert(
+      {
+        subscription_id: params.subscriptionId,
+        owner_user_id: params.ownerUserId,
+        razorpay_order_id: params.razorpayOrderId,
+        razorpay_payment_id: params.razorpayPaymentId,
+        amount_cents: params.amountCents,
+        currency: "USD",
+        plan_type: params.planType,
+        clinic_limit: params.clinicLimit,
+        kind: params.kind,
+        status: "paid",
+      },
+      { onConflict: "razorpay_payment_id", ignoreDuplicates: true },
+    );
+  } catch {
+    // Non-fatal: entitlement activation remains authoritative.
+  }
+}
+
+export async function listOwnerPayments(ownerUserId: string) {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("payments")
+    .select(
+      "id, razorpay_order_id, razorpay_payment_id, amount_cents, currency, plan_type, clinic_limit, kind, status, created_at",
+    )
+    .eq("owner_user_id", ownerUserId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  return data ?? [];
+}
+
+/**
+ * Marks the owner's active subscription to cancel at the end of the current
+ * paid period (or immediately ends a trial if desired? No — keeps access
+ * through trial_ends_at / current_period_end with no mid-cycle refund).
+ */
+export async function cancelSubscriptionAtPeriodEnd() {
+  const user = await requireVerifiedUser();
+  await checkRateLimit(`cancel-subscription:${user.id}`, 10, 60_000);
+  const admin = createSupabaseAdminClient();
+
+  const { data, error } = await admin
+    .from("subscriptions")
+    .update({ cancel_at_period_end: true })
+    .eq("owner_user_id", user.id)
+    .select(
+      "id, plan_type, clinic_limit, pending_clinic_limit, status, trial_ends_at, current_period_end, cancel_at_period_end",
+    )
+    .maybeSingle();
+
+  if (error) {
+    throw new AppError("INTERNAL_ERROR", "Unable to schedule cancellation.");
+  }
+  if (!data) {
+    throw new AppError("NOT_FOUND", "No subscription found for this account.");
+  }
+
+  return data;
+}
+
+export async function clearPendingUpgrade() {
+  const user = await requireVerifiedUser();
+  await checkRateLimit(`clear-pending-upgrade:${user.id}`, 10, 60_000);
+  const admin = createSupabaseAdminClient();
+
+  const { data, error } = await admin
+    .from("subscriptions")
+    .update({ pending_clinic_limit: null })
+    .eq("owner_user_id", user.id)
+    .select(
+      "id, plan_type, clinic_limit, pending_clinic_limit, status, trial_ends_at, current_period_end",
+    )
+    .maybeSingle();
+
+  if (error) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Unable to clear the pending clinic tier upgrade.",
+    );
+  }
+  if (!data) {
+    throw new AppError("NOT_FOUND", "No subscription found for this account.");
+  }
+
+  return data;
+}
+
+/**
+ * Reactivates any locked clinics tied to a subscription after payment or
+ * renewal succeeds.
+ */
+export async function reactivateLockedClinics(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  subscriptionId: string,
+): Promise<void> {
+  const { error: clinicErr } = await admin
+    .from("clinics")
+    .update({ status: "active" })
+    .eq("subscription_id", subscriptionId)
+    .eq("status", "locked");
+  if (clinicErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
+  }
+}
+
+/**
+ * Shared subscription activation/renewal writer used by both direct checkout
+ * verification and Razorpay webhook fulfillment.
+ */
+export async function activateOwnerSubscriptionPeriod(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  params: {
+    ownerUserId: string;
+    planType: Exclude<PlanType, "trial">;
+    clinicLimit: number;
+    now?: Date;
+  },
+) {
+  const now = params.now ?? new Date();
+  const months = params.planType === "six_month" ? 6 : 1;
+  const periodEnd = new Date(now);
+  periodEnd.setUTCMonth(periodEnd.getUTCMonth() + months);
+
+  const { data: existing, error: existingErr } = await admin
+    .from("subscriptions")
+    .select("id")
+    .eq("owner_user_id", params.ownerUserId)
+    .maybeSingle();
+
+  if (existingErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to load subscription.");
+  }
+
+  const payload = {
+    owner_user_id: params.ownerUserId,
+    plan_type: params.planType,
+    clinic_limit: params.clinicLimit,
+    pending_clinic_limit: null,
+    status: "active" as const,
+    cancel_at_period_end: false,
+    current_period_start: now.toISOString(),
+    current_period_end: periodEnd.toISOString(),
+  };
+
+  const { data, error } = existing
+    ? await admin
+        .from("subscriptions")
+        .update(payload)
+        .eq("id", existing.id)
+        .select("id, plan_type, clinic_limit, status, current_period_end")
+        .single()
+    : await admin
+        .from("subscriptions")
+        .insert(payload)
+        .select("id, plan_type, clinic_limit, status, current_period_end")
+        .single();
+
+  if (error || !data) {
+    throw new AppError("INTERNAL_ERROR", "Unable to activate subscription.");
+  }
+
+  await reactivateLockedClinics(admin, data.id);
+  return data;
+}
+
+/**
  * Claims a Razorpay payment idempotency marker BEFORE any entitlement write.
  *
  * The webhook_events primary key makes the claim atomic: two concurrent
@@ -485,14 +675,7 @@ export async function verifyAndActivateSubscriptionPayment(input: unknown) {
       if (currentErr || !currentSub) {
         throw new AppError("INTERNAL_ERROR", "Unable to load subscription.");
       }
-      const { error: clinicErr } = await admin
-        .from("clinics")
-        .update({ status: "active" })
-        .eq("subscription_id", currentSub.id)
-        .eq("status", "locked");
-      if (clinicErr) {
-        throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-      }
+      await reactivateLockedClinics(admin, currentSub.id);
       return currentSub;
     }
 
@@ -528,25 +711,21 @@ export async function verifyAndActivateSubscriptionPayment(input: unknown) {
           "This upgrade has already been applied or superseded.",
         );
       }
-      const { error: clinicErr } = await admin
-        .from("clinics")
-        .update({ status: "active" })
-        .eq("subscription_id", currentSub.id)
-        .eq("status", "locked");
-      if (clinicErr) {
-        throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-      }
+      await reactivateLockedClinics(admin, currentSub.id);
       return currentSub;
     }
 
-    const { error: clinicErr } = await admin
-      .from("clinics")
-      .update({ status: "active" })
-      .eq("subscription_id", upgraded.id)
-      .eq("status", "locked");
-    if (clinicErr) {
-      throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-    }
+    await reactivateLockedClinics(admin, upgraded.id);
+    await recordSubscriptionPayment(admin, {
+      subscriptionId: upgraded.id,
+      ownerUserId: user.id,
+      razorpayOrderId: parsed.razorpayOrderId,
+      razorpayPaymentId: parsed.razorpayPaymentId,
+      amountCents: order.amount,
+      planType: upgradePlanType,
+      clinicLimit: upgradeRequestedLimit,
+      kind: "upgrade",
+    });
 
     return upgraded;
   }
@@ -554,54 +733,22 @@ export async function verifyAndActivateSubscriptionPayment(input: unknown) {
   const planType = notes.planType as Exclude<PlanType, "trial">;
   const clinicLimit = Number(notes.clinicLimit);
 
-  const now = new Date();
-  const months = planType === "six_month" ? 6 : 1;
-  const periodEnd = new Date(now);
-  periodEnd.setUTCMonth(periodEnd.getUTCMonth() + months);
-
-  const { data: existing } = await admin
-    .from("subscriptions")
-    .select("id")
-    .eq("owner_user_id", user.id)
-    .maybeSingle();
-
-  const payload = {
-    owner_user_id: user.id,
-    plan_type: planType,
-    clinic_limit: clinicLimit,
-    pending_clinic_limit: null,
-    status: "active" as const,
-    current_period_start: now.toISOString(),
-    current_period_end: periodEnd.toISOString(),
-  };
-
-  const { data, error } = existing
-    ? await admin
-        .from("subscriptions")
-        .update(payload)
-        .eq("id", existing.id)
-        .select("id, plan_type, clinic_limit, status, current_period_end")
-        .single()
-    : await admin
-        .from("subscriptions")
-        .insert(payload)
-        .select("id, plan_type, clinic_limit, status, current_period_end")
-        .single();
-
-  if (error || !data) {
-    throw new AppError("INTERNAL_ERROR", "Unable to activate subscription.");
-  }
-
-  const { error: clinicErr } = await admin
-    .from("clinics")
-    .update({ status: "active" })
-    .eq("subscription_id", data.id)
-    .eq("status", "locked");
-  if (clinicErr) {
-    throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-  }
-
-  return data;
+  const activated = await activateOwnerSubscriptionPeriod(admin, {
+    ownerUserId: user.id,
+    planType,
+    clinicLimit,
+  });
+  await recordSubscriptionPayment(admin, {
+    subscriptionId: activated.id,
+    ownerUserId: user.id,
+    razorpayOrderId: parsed.razorpayOrderId,
+    razorpayPaymentId: parsed.razorpayPaymentId,
+    amountCents: order.amount,
+    planType,
+    clinicLimit,
+    kind: "subscription",
+  });
+  return activated;
   } catch (err) {
     await releasePaymentRedemption(admin, paymentEventId);
     throw err;

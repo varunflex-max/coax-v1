@@ -1,12 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unwrapRelation } from "@/lib/supabase/relations";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   hashRegistrationCode,
   redeemStaffRegistrationCode,
   redeemStaffCodeSchema,
 } from "@/modules/staff/service";
+import { ensureTermsAccepted } from "@/modules/legal/service";
+import { requireVerifiedUser } from "@/server/auth/session";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
-import { assertSameOrigin, getClientIp } from "@/server/http/request";
+import {
+  assertSameOrigin,
+  getClientIp,
+  hashIpForAudit,
+} from "@/server/http/request";
 import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET(request: NextRequest) {
@@ -37,9 +44,7 @@ export async function GET(request: NextRequest) {
       throw new AppError("FORBIDDEN", "This registration code has expired.");
     }
 
-    const clinic = Array.isArray(invite.clinics)
-      ? invite.clinics[0]
-      : invite.clinics;
+    const clinic = unwrapRelation(invite.clinics);
 
     return NextResponse.json({
       ok: true,
@@ -64,6 +69,15 @@ export async function POST(request: NextRequest) {
     const ip = getClientIp(request);
     await checkRateLimit(`staff-redeem-ip:${ip}`, 20, 60_000);
     const body = await request.json();
+    const user = await requireVerifiedUser();
+    const admin = createSupabaseAdminClient();
+    await ensureTermsAccepted({
+      supabase: admin,
+      userId: user.id,
+      acceptedNow: body?.acceptTerms === true,
+      context: "staff_onboarding",
+      ipHash: hashIpForAudit(ip),
+    });
     const membership = await redeemStaffRegistrationCode(body);
     return NextResponse.json({ ok: true, data: membership }, { status: 200 });
   } catch (err) {

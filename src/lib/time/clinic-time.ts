@@ -70,6 +70,15 @@ export function clinicLocalToUtcIso(
   return clinicLocalToUtc(dateYmd, minutesFromMidnight, timeZone).toISOString();
 }
 
+export function formatClinicDateYmd(date: Date, timeZone?: string | null): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timeZone || "UTC",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 /**
  * Formats an instant for human-facing email copy in the clinic's timezone.
  * Falls back to the unambiguous UTC representation when the timezone is

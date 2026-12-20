@@ -4,9 +4,12 @@ import {
   fetchRazorpayOrder,
   verifyRazorpayWebhookSignature,
 } from "@/lib/razorpay/client";
+import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
 import {
+  activateOwnerSubscriptionPeriod,
   calculateMidCycleUpgradeUsd,
   getSubscriptionPriceUsd,
+  reactivateLockedClinics,
 } from "@/modules/subscriptions/service";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
@@ -105,14 +108,7 @@ async function handleSubscriptionEvent(
         throw new AppError("INTERNAL_ERROR", "Unable to lock clinics.");
       }
     } else if (nextStatus === "active") {
-      const { error: unlockErr } = await admin
-        .from("clinics")
-        .update({ status: "active" })
-        .eq("subscription_id", updatedSub.id)
-        .eq("status", "locked");
-      if (unlockErr) {
-        throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-      }
+      await reactivateLockedClinics(admin, updatedSub.id);
     }
   }
 
@@ -186,7 +182,7 @@ async function handlePaidOrderEvent(
     if (
       !Number.isInteger(requestedLimit) ||
       requestedLimit < 2 ||
-      requestedLimit > 5
+      requestedLimit > MAX_CLINICS_PER_ACCOUNT
     ) {
       return { ignored: true, reason: "invalid_upgrade_limit" };
     }
@@ -239,14 +235,7 @@ async function handlePaidOrderEvent(
       return { ignored: true, reason: "upgrade_already_applied" };
     }
 
-    const { error: unlockErr } = await admin
-      .from("clinics")
-      .update({ status: "active" })
-      .eq("subscription_id", upgraded.id)
-      .eq("status", "locked");
-    if (unlockErr) {
-      throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-    }
+    await reactivateLockedClinics(admin, upgraded.id);
 
     return { applied: "upgrade" };
   }
@@ -260,7 +249,7 @@ async function handlePaidOrderEvent(
     if (
       !Number.isInteger(clinicLimit) ||
       clinicLimit < 1 ||
-      clinicLimit > 5
+      clinicLimit > MAX_CLINICS_PER_ACCOUNT
     ) {
       return { ignored: true, reason: "invalid_plan_limit" };
     }
@@ -283,56 +272,11 @@ async function handlePaidOrderEvent(
     }
     if (!owner) return { ignored: true, reason: "owner_not_found" };
 
-    const now = new Date();
-    const periodEnd = new Date(now);
-    periodEnd.setUTCMonth(
-      periodEnd.getUTCMonth() + (notes.planType === "six_month" ? 6 : 1),
-    );
-
-    const { data: existingSub, error: existingSubErr } = await admin
-      .from("subscriptions")
-      .select("id")
-      .eq("owner_user_id", notes.ownerUserId)
-      .maybeSingle();
-    if (existingSubErr) {
-      throw new AppError("INTERNAL_ERROR", "Unable to load subscription.");
-    }
-
-    const subPayload = {
-      owner_user_id: notes.ownerUserId,
-      plan_type: notes.planType,
-      clinic_limit: clinicLimit,
-      pending_clinic_limit: null,
-      status: "active" as const,
-      current_period_start: now.toISOString(),
-      current_period_end: periodEnd.toISOString(),
-    };
-
-    const writeResult = existingSub
-      ? await admin
-          .from("subscriptions")
-          .update(subPayload)
-          .eq("id", existingSub.id)
-          .select("id")
-          .single()
-      : await admin
-          .from("subscriptions")
-          .insert(subPayload)
-          .select("id")
-          .single();
-
-    if (writeResult.error || !writeResult.data) {
-      throw new AppError("INTERNAL_ERROR", "Unable to activate subscription.");
-    }
-
-    const { error: unlockErr } = await admin
-      .from("clinics")
-      .update({ status: "active" })
-      .eq("subscription_id", writeResult.data.id)
-      .eq("status", "locked");
-    if (unlockErr) {
-      throw new AppError("INTERNAL_ERROR", "Unable to reactivate clinics.");
-    }
+    await activateOwnerSubscriptionPeriod(admin, {
+      ownerUserId: notes.ownerUserId,
+      planType: notes.planType,
+      clinicLimit,
+    });
 
     return { applied: "subscription" };
   }

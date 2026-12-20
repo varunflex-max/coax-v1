@@ -5,7 +5,7 @@ import {
   createSupabaseServerClient,
 } from "@/lib/supabase/server";
 import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
-import { isTrialExpired } from "@/modules/subscriptions/service";
+import { detectSubscriptionLock } from "@/modules/subscriptions/status";
 import {
   requireAuthenticatedUser,
   requireVerifiedUser,
@@ -53,7 +53,7 @@ export async function registerOwnerClinic(input: unknown) {
 
   const { data: subscription, error: subError } = await supabase
     .from("subscriptions")
-    .select("id, plan_type, clinic_limit, status, trial_ends_at")
+    .select("id, plan_type, clinic_limit, status, trial_ends_at, current_period_end")
     .eq("owner_user_id", user.id)
     .single();
 
@@ -64,11 +64,13 @@ export async function registerOwnerClinic(input: unknown) {
     );
   }
 
-  if (
-    subscription.status === "locked" ||
-    subscription.status === "cancelled" ||
-    isTrialExpired(subscription.plan_type, subscription.trial_ends_at)
-  ) {
+  const lockReason = detectSubscriptionLock({
+    status: subscription.status,
+    planType: subscription.plan_type,
+    trialEndsAt: subscription.trial_ends_at,
+    currentPeriodEnd: subscription.current_period_end,
+  });
+  if (lockReason) {
     throw new AppError(
       "LOCKED",
       "Your trial or subscription is inactive. Please renew to register clinics.",

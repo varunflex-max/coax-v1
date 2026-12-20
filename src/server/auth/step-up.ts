@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { getServerEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { AppError } from "@/server/errors/app-error";
 import type { AuthenticatedUser } from "@/server/auth/session";
@@ -29,9 +30,10 @@ export interface SessionAssurance {
  * which is never exposed to the browser.
  */
 function getStepUpSecret(): string {
-  const explicit = process.env.STEP_UP_SECRET?.trim();
+  const env = getServerEnv();
+  const explicit = env.STEP_UP_SECRET?.trim();
   if (explicit && explicit.length >= 32) return explicit;
-  const fallback = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const fallback = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (fallback && fallback.length >= 32) {
     return createHmac("sha256", fallback).update(STEP_UP_PURPOSE).digest("hex");
   }

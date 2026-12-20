@@ -20,8 +20,8 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   try {
-    const body = await request.json();
     assertSameOrigin(request);
+    const body = await request.json();
     const updated = await setClinicSuspensionStatus(body);
     return NextResponse.json({ ok: true, data: updated });
   } catch (err) {

@@ -4,14 +4,21 @@
   /* Brand */
   --coax-primary: #0f766e;
   --coax-primary-hover: #115e59;
+  --coax-primary-deep: #0b4f4a;
   --coax-primary-tint: #f0fdfa;
+  --coax-primary-soft: #ccfbf1;
   --coax-secondary: #0369a1;
   --coax-secondary-hover: #075985;
+  --coax-secondary-tint: #f0f9ff;
 
   /* Surfaces & neutrals */
   --coax-bg: #f8fafc;
+  --coax-bg-subtle: #f1f5f9;
   --coax-surface: #ffffff;
+  --coax-surface-muted: #f1f5f9;
+  --coax-surface-elevated: rgba(255, 255, 255, 0.88);
   --coax-border: #e2e8f0;
+  --coax-border-strong: #cbd5e1;
   --coax-border-input: #cbd5e1;
   --coax-text: #0f172a;
   --coax-text-muted: #475569;
@@ -33,16 +40,29 @@
   --coax-info-bg: #f0f9ff;
   --coax-info-border: #bae6fd;
 
-  --coax-overlay: rgba(15, 23, 42, 0.5);
-  --coax-scrim: rgba(15, 23, 42, 0.4);
+  --coax-overlay: rgba(15, 23, 42, 0.45);
+  --coax-scrim: rgba(15, 23, 42, 0.36);
 
+  /* Elevation shadows (docs/ui-ux/design-tokens.json + optical depth) */
+  --coax-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  --coax-shadow-card-hover: 0 14px 30px -10px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
+  --coax-shadow-float: 0 18px 42px -12px rgba(15, 23, 42, 0.12), 0 4px 14px -4px rgba(15, 23, 42, 0.06);
+  --coax-shadow-popover: 0 6px 20px -4px rgba(15, 23, 42, 0.1), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
+  --coax-shadow-modal: 0 24px 48px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+  --coax-shadow-pill: 0 4px 18px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  /* Tenant-customizable brand token */
   --clinic-primary: #0f766e;
 
-  --motion-fast: 150ms;
-  --motion-base: 220ms;
-  --motion-panel: 280ms;
+  /* Motion tokens — GPU-composited only (transform, opacity) */
+  --motion-instant: 120ms;
+  --motion-fast: 160ms;
+  --motion-base: 240ms;
+  --motion-panel: 340ms;
+  --motion-reveal: 560ms;
   --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 }
 
 /*
@@ -53,12 +73,17 @@
 @theme inline {
   --color-coax-primary: var(--coax-primary);
   --color-coax-primary-hover: var(--coax-primary-hover);
+  --color-coax-primary-deep: var(--coax-primary-deep);
   --color-coax-primary-tint: var(--coax-primary-tint);
+  --color-coax-primary-soft: var(--coax-primary-soft);
   --color-coax-secondary: var(--coax-secondary);
   --color-coax-secondary-hover: var(--coax-secondary-hover);
+  --color-coax-secondary-tint: var(--coax-secondary-tint);
   --color-coax-bg: var(--coax-bg);
   --color-coax-surface: var(--coax-surface);
+  --color-coax-surface-muted: var(--coax-surface-muted);
   --color-coax-border: var(--coax-border);
+  --color-coax-border-strong: var(--coax-border-strong);
   --color-coax-border-input: var(--coax-border-input);
   --color-coax-text: var(--coax-text);
   --color-coax-muted: var(--coax-text-muted);
@@ -81,15 +106,122 @@
   --color-coax-scrim: var(--coax-scrim);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--coax-bg);
   color: var(--coax-text);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  text-rendering: optimizeLegibility;
 }
 
+::selection {
+  background-color: var(--coax-primary-soft);
+  color: var(--coax-primary-deep);
+}
+
+/* Calm atmospheric sky-teal wash + subtle architectural grid (Solma + BioIdea inspired) */
+.coax-hero-backdrop {
+  background-color: var(--coax-surface);
+  background-image:
+    radial-gradient(64rem 32rem at 86% -8%, color-mix(in srgb, var(--coax-primary) 13%, transparent), transparent 64%),
+    radial-gradient(50rem 28rem at 8% -4%, color-mix(in srgb, var(--coax-secondary) 9%, transparent), transparent 62%),
+    radial-gradient(40rem 20rem at 50% 100%, color-mix(in srgb, var(--coax-primary) 5%, transparent), transparent 70%),
+    linear-gradient(to right, color-mix(in srgb, var(--coax-border) 42%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--coax-border) 42%, transparent) 1px, transparent 1px);
+  background-size: auto, auto, auto, 48px 48px, 48px 48px;
+  background-position: center top;
+}
+
+/* Soft tinted atmospheric section (for CTA / showcase surfaces) */
+.coax-atmosphere-panel {
+  background-color: var(--coax-primary-tint);
+  background-image:
+    radial-gradient(42rem 20rem at 100% 0%, color-mix(in srgb, var(--coax-primary) 14%, transparent), transparent 65%),
+    radial-gradient(36rem 18rem at 0% 100%, color-mix(in srgb, var(--coax-secondary) 10%, transparent), transparent 65%);
+}
+
+/* Geometric dental-grid accent for dashboard greeting card (Tasky inspired) */
+.coax-greeting-pattern {
+  background-image:
+    radial-gradient(circle at 82% 20%, color-mix(in srgb, var(--coax-primary) 12%, transparent) 0, color-mix(in srgb, var(--coax-primary) 12%, transparent) 22px, transparent 23px),
+    radial-gradient(circle at 92% 72%, color-mix(in srgb, var(--coax-secondary) 10%, transparent) 0, color-mix(in srgb, var(--coax-secondary) 10%, transparent) 30px, transparent 31px),
+    linear-gradient(135deg, color-mix(in srgb, var(--coax-primary) 5%, transparent) 0%, transparent 55%);
+}
+
+/* Frosted elevated glass surface */
+.coax-glass {
+  background-color: var(--coax-surface-elevated);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+}
+
+.coax-pill-nav {
+  box-shadow: var(--coax-shadow-pill);
+}
+
+.coax-card-shadow {
+  box-shadow: var(--coax-shadow-card);
+}
+
+.coax-card-float {
+  box-shadow: var(--coax-shadow-float);
+}
+
+.coax-card-interactive {
+  box-shadow: var(--coax-shadow-card);
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-expo),
+    transform var(--motion-base) var(--motion-ease-expo);
+}
+
+.coax-card-interactive:hover {
+  border-color: var(--coax-border-strong);
+  box-shadow: var(--coax-shadow-card-hover);
+  transform: translateY(-3px);
+}
+
+.coax-card-interactive:active {
+  transform: translateY(-1px) scale(0.995);
+}
+
+/* Subtle horizontal shimmer for skeleton loaders */
+@keyframes coaxShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.coax-skeleton {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--coax-surface-muted);
+}
+
+.coax-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.72),
+    transparent
+  );
+  animation: coaxShimmer 1.4s var(--motion-ease-out) infinite;
+}
+
+/* Core entrance keyframes — GPU-only (transform + opacity) */
 @keyframes coaxFadeUp {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -97,10 +229,19 @@ body {
   }
 }
 
+@keyframes coaxFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes coaxScaleIn {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(6px);
+    transform: scale(0.96) translateY(8px);
   }
   to {
     opacity: 1;
@@ -111,7 +252,7 @@ body {
 @keyframes coaxSlideInLeft {
   from {
     opacity: 0;
-    transform: translateX(-16px);
+    transform: translateX(-18px);
   }
   to {
     opacity: 1;
@@ -119,23 +260,148 @@ body {
   }
 }
 
+@keyframes coaxSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes coaxFloatSoft {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes coaxBarGrow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 .animate-coax-fade-up {
-  animation: coaxFadeUp var(--motion-base) var(--motion-ease-expo) both;
+  animation: coaxFadeUp var(--motion-reveal) var(--motion-ease-expo) both;
+}
+
+.animate-coax-fade-in {
+  animation: coaxFadeIn var(--motion-base) var(--motion-ease-out) both;
 }
 
 .animate-coax-scale-in {
-  animation: coaxScaleIn var(--motion-base) var(--motion-ease-expo) both;
+  animation: coaxScaleIn var(--motion-panel) var(--motion-ease-expo) both;
 }
 
 .animate-coax-slide-in-left {
   animation: coaxSlideInLeft var(--motion-panel) var(--motion-ease-expo) both;
 }
 
+.animate-coax-slide-up {
+  animation: coaxSlideUp var(--motion-panel) var(--motion-ease-expo) both;
+}
+
+.animate-coax-float-soft {
+  animation: coaxFloatSoft 6s ease-in-out infinite;
+}
+
+.animate-coax-bar-grow {
+  transform-origin: bottom;
+  animation: coaxBarGrow 640ms var(--motion-ease-expo) both;
+}
+
+.coax-stagger-1 {
+  animation-delay: 60ms;
+}
+
+.coax-stagger-2 {
+  animation-delay: 120ms;
+}
+
+.coax-stagger-3 {
+  animation-delay: 180ms;
+}
+
+.coax-stagger-4 {
+  animation-delay: 240ms;
+}
+
+/* Scroll-triggered reveal state (driven by Motion.tsx) */
+.coax-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity var(--motion-reveal) var(--motion-ease-expo),
+    transform var(--motion-reveal) var(--motion-ease-expo);
+  will-change: opacity, transform;
+}
+
+.coax-reveal[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+  will-change: auto;
+}
+
+/* Smooth arrow nudge inside interactive pill CTAs */
+.coax-arrow-nudge svg,
+.coax-arrow-nudge [data-arrow] {
+  transition: transform var(--motion-fast) var(--motion-ease-spring);
+}
+
+.coax-arrow-nudge:hover svg,
+.coax-arrow-nudge:hover [data-arrow] {
+  transform: translateX(2px) translateY(-1px);
+}
+
+/* Subtle sidebar active indicator transition */
+.coax-nav-indicator {
+  animation: coaxScaleIn var(--motion-fast) var(--motion-ease-spring) both;
+}
+
+/* Reduced motion: zero non-essential motion, immediate readable state */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .animate-coax-fade-up,
+  .animate-coax-fade-in,
   .animate-coax-scale-in,
-  .animate-coax-slide-in-left {
+  .animate-coax-slide-in-left,
+  .animate-coax-slide-up,
+  .animate-coax-float-soft,
+  .animate-coax-bar-grow,
+  .coax-nav-indicator {
     animation: none !important;
+  }
+
+  .coax-skeleton::after {
+    animation: none !important;
+    display: none;
+  }
+
+  .coax-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .coax-card-interactive:hover,
+  .coax-card-interactive:active {
+    transform: none;
+  }
+
+  .coax-arrow-nudge:hover svg,
+  .coax-arrow-nudge:hover [data-arrow] {
+    transform: none;
   }
 
   *,

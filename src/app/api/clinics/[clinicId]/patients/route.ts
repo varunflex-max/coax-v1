@@ -3,6 +3,7 @@ import { parsePaginationParams } from "@/lib/pagination";
 import { uuidSchema } from "@/lib/validation/common";
 import { createClinicPatient, listClinicPatients } from "@/modules/patients/service";
 import { toErrorResponse } from "@/server/errors/app-error";
+import { assertSameOrigin } from "@/server/http/request";
 
 export async function GET(
   request: NextRequest,
@@ -28,6 +29,7 @@ export async function POST(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();

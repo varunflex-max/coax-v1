@@ -1,4 +1,6 @@
-import type { BadgeTone } from "@/components/ui/Primitives";
+import { unwrapRelation } from "@/lib/supabase/relations";
+
+type StatusTone = "neutral" | "success" | "warning" | "danger" | "info";
 
 /**
  * Single source of truth for how appointment statuses are shown to staff.
@@ -16,7 +18,7 @@ const APPOINTMENT_STATUS_LABEL: Record<string, string> = {
   rescheduled: "Rescheduled",
 };
 
-const APPOINTMENT_STATUS_TONE: Record<string, BadgeTone> = {
+const APPOINTMENT_STATUS_TONE: Record<string, StatusTone> = {
   requested: "warning",
   confirmed: "success",
   checked_in: "info",
@@ -31,7 +33,7 @@ export function appointmentStatusLabel(status: string): string {
   return APPOINTMENT_STATUS_LABEL[status] ?? status.replace(/_/g, " ");
 }
 
-export function appointmentStatusTone(status: string): BadgeTone {
+export function appointmentStatusTone(status: string): StatusTone {
   return APPOINTMENT_STATUS_TONE[status] ?? "neutral";
 }
 
@@ -42,7 +44,6 @@ export function isOpenAppointmentStatus(status: string): boolean {
 
 /** Extracts a display name from a Supabase relation (object or 1-element array). */
 export function relationName(value: unknown, fallback: string): string {
-  const obj = Array.isArray(value) ? value[0] : value;
-  const rec = obj as { full_name?: string; name?: string } | undefined;
-  return rec?.full_name || rec?.name || fallback;
+  const obj = unwrapRelation(value as { full_name?: string; name?: string } | { full_name?: string; name?: string }[] | null | undefined);
+  return obj?.full_name || obj?.name || fallback;
 }

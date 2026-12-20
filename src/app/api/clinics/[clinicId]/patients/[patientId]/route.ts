@@ -5,6 +5,7 @@ import { requireClinicPermission } from "@/server/authorization/rbac";
 import { updateClinicPatient } from "@/modules/patients/service";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+import { assertSameOrigin } from "@/server/http/request";
 
 export async function GET(
   _request: NextRequest,
@@ -72,6 +73,7 @@ export async function PATCH(
   context: { params: Promise<{ clinicId: string; patientId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId, patientId } = await context.params;
     uuidSchema.parse(clinicId);
     uuidSchema.parse(patientId);

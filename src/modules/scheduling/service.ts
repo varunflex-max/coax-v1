@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { clinicLocalToUtc } from "@/lib/time/clinic-time";
+import { unwrapRelation } from "@/lib/supabase/relations";
+import { clinicLocalToUtc, formatClinicDateYmd } from "@/lib/time/clinic-time";
 import {
   computeAvailableSlots,
   windowContains,
@@ -42,6 +43,16 @@ export function clinicLocalMinutesToUtc(
   return clinicLocalToUtc(dateStr, totalMinutes, timeZone);
 }
 
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
 export function getDayOfWeekInTimeZone(dateStr: string, timeZone: string): number {
   const midDayUtc = clinicLocalMinutesToUtc(dateStr, 12 * 60, timeZone);
   try {
@@ -49,16 +60,7 @@ export function getDayOfWeekInTimeZone(dateStr: string, timeZone: string): numbe
       timeZone,
       weekday: "short",
     }).format(midDayUtc);
-    const map: Record<string, number> = {
-      Sun: 0,
-      Mon: 1,
-      Tue: 2,
-      Wed: 3,
-      Thu: 4,
-      Fri: 5,
-      Sat: 6,
-    };
-    return map[weekday] ?? 0;
+    return WEEKDAY_INDEX[weekday] ?? 0;
   } catch {
     // Fallback: compute day of week directly in the target timezone
     try {
@@ -66,16 +68,7 @@ export function getDayOfWeekInTimeZone(dateStr: string, timeZone: string): numbe
         timeZone,
         weekday: "short",
       }).format(new Date(dateStr + "T12:00:00"));
-      const map: Record<string, number> = {
-        Sun: 0,
-        Mon: 1,
-        Tue: 2,
-        Wed: 3,
-        Thu: 4,
-        Fri: 5,
-        Sat: 6,
-      };
-      return map[fallback] ?? 0;
+      return WEEKDAY_INDEX[fallback] ?? 0;
     } catch {
       return 0;
     }
@@ -220,9 +213,7 @@ export async function getClinicAvailableSlots(
       blockedWindows,
     });
 
-    const profile = Array.isArray(dentist.profiles)
-      ? dentist.profiles[0]
-      : dentist.profiles;
+    const profile = unwrapRelation(dentist.profiles);
     const dentistName = profile?.full_name || "Clinic Dentist";
 
     for (const slot of computed) {
@@ -320,12 +311,7 @@ export async function assertDentistAvailableForWindow(
     );
   }
 
-  const dateYmd = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(startsAt);
+  const dateYmd = formatClinicDateYmd(startsAt, timeZone);
   const dayOfWeek = getDayOfWeekInTimeZone(dateYmd, timeZone);
   const dayStartUtc = clinicLocalMinutesToUtc(dateYmd, 0, timeZone);
   const dayEndUtc = clinicLocalMinutesToUtc(dateYmd, 24 * 60, timeZone);

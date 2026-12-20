@@ -13,8 +13,8 @@ export interface SendEmailResult {
   reason?: string;
 }
 
-const BREVO_SMTP_EMAIL_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
-const BREVO_REQUEST_TIMEOUT_MS = 10_000;
+const RESEND_EMAIL_ENDPOINT = "https://api.resend.com/emails";
+const RESEND_REQUEST_TIMEOUT_MS = 10_000;
 const EMAIL_ADDRESS_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
@@ -45,7 +45,7 @@ function isValidRecipient(value: string): boolean {
 }
 
 /**
- * Server-only Brevo transactional email boundary.
+ * Server-only Resend transactional email boundary.
  * Never imports or executes in browser code.
  */
 export async function sendTransactionalEmail(
@@ -56,10 +56,10 @@ export async function sendTransactionalEmail(
   }
 
   const env = getServerEnv();
-  if (!env.BREVO_API_KEY || !env.BREVO_FROM_EMAIL) {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL) {
     return {
       sent: false,
-      reason: "Brevo email is not configured.",
+      reason: "Resend email is not configured.",
     };
   }
 
@@ -79,70 +79,69 @@ export async function sendTransactionalEmail(
     };
   }
 
+  const fromName = env.RESEND_FROM_NAME.replace(/[\r\n<>]+/g, " ").trim();
+  const from = fromName
+    ? `${fromName} <${env.RESEND_FROM_EMAIL}>`
+    : env.RESEND_FROM_EMAIL;
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), BREVO_REQUEST_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), RESEND_REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(BREVO_SMTP_EMAIL_ENDPOINT, {
+    const response = await fetch(RESEND_EMAIL_ENDPOINT, {
       method: "POST",
       headers: {
         accept: "application/json",
         "content-type": "application/json",
-        "api-key": env.BREVO_API_KEY,
+        authorization: `Bearer ${env.RESEND_API_KEY}`,
       },
       body: JSON.stringify({
-        sender: {
-          email: env.BREVO_FROM_EMAIL,
-          name: env.BREVO_FROM_NAME,
-        },
-        to: recipients.map((email) => ({ email })),
+        from,
+        to: recipients,
         subject,
-        htmlContent: input.html,
-        ...(input.text ? { textContent: input.text } : {}),
+        html: input.html,
+        ...(input.text ? { text: input.text } : {}),
       }),
       signal: controller.signal,
     });
 
     const rawBody = await response.text().catch(() => "");
-    let parsedBody: { messageId?: string } = {};
+    let parsedBody: { id?: string } = {};
     if (rawBody) {
       try {
-        parsedBody = JSON.parse(rawBody) as { messageId?: string };
+        parsedBody = JSON.parse(rawBody) as { id?: string };
       } catch {
         parsedBody = {};
       }
     }
 
-    if (response.status === 201) {
+    if (response.status >= 200 && response.status < 300) {
       return {
         sent: true,
-        id:
-          typeof parsedBody.messageId === "string"
-            ? parsedBody.messageId
-            : undefined,
+        id: typeof parsedBody.id === "string" ? parsedBody.id : undefined,
       };
     }
 
     if (response.status === 429 || response.status >= 500) {
       throw new EmailProviderRetryableError(
-        `Brevo email delivery temporarily failed (HTTP ${response.status}).`,
+        `Resend email delivery temporarily failed (HTTP ${response.status}).`,
       );
     }
 
     // Never include the provider response body, recipient, or key in the reason.
     return {
       sent: false,
-      reason: `Brevo rejected the email request (HTTP ${response.status}).`,
+      reason: `Resend rejected the email request (HTTP ${response.status}).`,
     };
   } catch (err) {
     if (err instanceof EmailProviderRetryableError) {
       throw err;
     }
     if (err instanceof Error && err.name === "AbortError") {
-      throw new EmailProviderRetryableError("Brevo email request timed out.");
+      throw new EmailProviderRetryableError("Resend email request timed out.");
     }
     throw new EmailProviderRetryableError(
-      "Brevo email request failed due to a network error.",
+      "Resend email request failed due to a network error.",
     );
   } finally {
     clearTimeout(timeout);

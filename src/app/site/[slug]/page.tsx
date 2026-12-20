@@ -2,11 +2,21 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import type { Metadata } from "next";
-import { Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { unwrapRelation } from "@/lib/supabase/relations";
 import { getPublicClinicWebsite } from "@/modules/website/service";
 
 /** Dedupes the clinic lookup across generateMetadata and the page render. */
 const loadClinicWebsite = cache(getPublicClinicWebsite);
+
+function getInitials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
 
 export async function generateMetadata({
   params,
@@ -94,7 +104,7 @@ export default async function PublicClinicSitePage({
         const openingHoursData = live.config.opening_hours;
         let formattedOpeningHours: Record<string, string>;
         if (typeof openingHoursData === "string") {
-          formattedOpeningHours = { "Hours": openingHoursData };
+          formattedOpeningHours = { Hours: openingHoursData };
         } else if (
           openingHoursData &&
           typeof openingHoursData === "object" &&
@@ -128,7 +138,7 @@ export default async function PublicClinicSitePage({
         isActive: true,
       }));
       dentists = live.dentists.map((d) => {
-        const profile = Array.isArray(d.profiles) ? d.profiles[0] : d.profiles;
+        const profile = unwrapRelation(d.profiles);
         return {
           id: d.id,
           fullName: profile?.full_name || "Clinic Dentist",
@@ -147,201 +157,383 @@ export default async function PublicClinicSitePage({
 
   if (clinic.status !== "active") {
     return (
-      <main className="mx-auto max-w-xl px-6 py-20 text-center">
-        <h1 className="text-2xl font-bold text-coax-text">
-          Clinic Currently Unavailable
-        </h1>
-        <p className="mt-2 text-sm text-coax-muted">
-          This clinic website is temporarily unavailable. Please contact the
-          clinic directly.
-        </p>
+      <main className="mx-auto max-w-xl px-6 py-24 text-center">
+        <div className="rounded-2xl border border-coax-border bg-coax-surface p-8 coax-card-shadow">
+          <h1 className="text-2xl font-bold text-coax-text">
+            Clinic Currently Unavailable
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-coax-muted">
+            This clinic website is temporarily unavailable. Please contact the
+            clinic directly.
+          </p>
+        </div>
       </main>
     );
   }
 
+  const themeStyle = {
+    fontFamily: websiteConfig.fontFamily,
+    "--clinic-primary": websiteConfig.primaryColor,
+  } as React.CSSProperties;
+
+  const hoursEntries = Object.entries(websiteConfig.openingHours);
+
   return (
-    <div
-      className="min-h-screen bg-coax-bg"
-      style={{ fontFamily: websiteConfig.fontFamily }}
-    >
-      <header className="border-b border-coax-border bg-coax-surface">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+    <div className="min-h-screen bg-coax-bg text-coax-text" style={themeStyle}>
+      {/* Floating Pill Sticky Header (Solma Health inspired, clinic-branded) */}
+      <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
+        <div className="coax-glass coax-pill-nav mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full border border-coax-border/90 px-3 pl-4 sm:h-15 sm:px-4 sm:pl-5">
           <Link
             href={`/site/${slug}`}
-            className="text-lg font-bold"
-            style={{ color: websiteConfig.primaryColor }}
+            className="inline-flex min-w-0 items-center gap-2.5 font-bold tracking-tight text-coax-text"
           >
-            {clinic.name}
+            <span
+              aria-hidden="true"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs"
+              style={{ backgroundColor: "var(--clinic-primary)" }}
+            >
+              {getInitials(clinic.name) || "DC"}
+            </span>
+            <span className="truncate text-sm sm:text-base">{clinic.name}</span>
           </Link>
-          <nav aria-label="Primary navigation" className="flex flex-wrap items-center gap-4 text-sm font-medium text-coax-muted">
-            <a href="#about" className="hover:text-coax-primary-hover">
+
+          <nav
+            aria-label="Primary navigation"
+            className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium text-coax-muted sm:text-sm"
+          >
+            <a
+              href="#about"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text md:inline-flex"
+            >
               About
             </a>
-            <a href="#treatments" className="hover:text-coax-primary-hover">
+            <a
+              href="#treatments"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
+            >
               Treatments
             </a>
-            <a href="#dentists" className="hover:text-coax-primary-hover">
+            <a
+              href="#dentists"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text md:inline-flex"
+            >
               Dentists
             </a>
-            <a href="#contact" className="hover:text-coax-primary-hover">
+            <a
+              href="#contact"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
+            >
               Contact
             </a>
             <Link
               href={`/site/${slug}/patient`}
-              className="hover:text-coax-primary-hover"
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-coax-text transition-colors hover:bg-coax-bg sm:min-h-9"
             >
               Patient Portal
             </Link>
             <Link
               href={`/site/${slug}/book`}
-              className="hidden rounded-md px-4 py-2 text-white transition-all duration-150 hover:opacity-90 active:scale-[0.98] md:inline-flex"
-              style={{ backgroundColor: websiteConfig.primaryColor }}
+              className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-white shadow-xs transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] md:inline-flex"
+              style={{ backgroundColor: "var(--clinic-primary)" }}
             >
-              Book Appointment
+              <span>Book now</span>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M7 17L17 7M8 7h9v9" />
+              </svg>
             </Link>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-10 px-4 pt-8 pb-24 sm:space-y-12 sm:px-6 sm:py-12 md:pb-12">
-        <section className="animate-coax-fade-up rounded-xl border border-coax-border bg-coax-surface p-6 shadow-xs sm:p-8">
-          <p
-            className="text-xs font-semibold uppercase tracking-wide"
-            style={{ color: websiteConfig.primaryColor }}
-          >
-            {slug}.coax.com
-          </p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-coax-text">
-            {websiteConfig.heroTitle}
-          </h1>
-          <p className="mt-3 max-w-2xl text-base text-coax-muted">
-            {websiteConfig.heroSubtitle}
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href={`/site/${slug}/book`}
-              className="inline-flex h-11 items-center rounded-md px-5 text-sm font-medium text-white hover:opacity-90"
-              style={{ backgroundColor: websiteConfig.primaryColor }}
-            >
-              Book an Appointment
-            </Link>
-            <Link
-              href={`/site/${slug}/admin`}
-              className="inline-flex h-11 items-center rounded-md border border-coax-border-input bg-coax-surface px-5 text-sm font-medium text-coax-muted hover:bg-coax-bg"
-            >
-              Staff Admin Portal
-            </Link>
+      <main className="pb-24 md:pb-16">
+        {/* Hero */}
+        <section
+          className="border-b border-coax-border bg-coax-surface"
+          style={{
+            backgroundImage:
+              "radial-gradient(56rem 24rem at 90% -15%, color-mix(in srgb, var(--clinic-primary) 12%, transparent), transparent 65%)",
+          }}
+        >
+          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+            <div className="animate-coax-fade-up max-w-3xl">
+              <p
+                className="inline-flex items-center gap-2 rounded-full border border-coax-border bg-coax-surface px-3 py-1 text-xs font-semibold uppercase tracking-wider shadow-2xs"
+                style={{ color: "var(--clinic-primary)" }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: "var(--clinic-primary)" }}
+                />
+                {slug}.coax.com
+              </p>
+              <h1 className="mt-4 text-3xl font-bold tracking-tight text-coax-text sm:text-5xl sm:leading-[1.12]">
+                {websiteConfig.heroTitle}
+              </h1>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-coax-muted sm:text-lg">
+                {websiteConfig.heroSubtitle}
+              </p>
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link
+                  href={`/site/${slug}/book`}
+                  className="coax-arrow-nudge inline-flex h-12 items-center gap-2 rounded-full px-6 text-sm font-semibold text-white shadow-sm transition-[opacity,transform] duration-150 hover:opacity-92 active:scale-[0.97]"
+                  style={{ backgroundColor: "var(--clinic-primary)" }}
+                >
+                  <span>Book an Appointment</span>
+                  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14M13 5l7 7-7 7" />
+                  </svg>
+                </Link>
+                <Link
+                  href={`/site/${slug}/admin`}
+                  className="inline-flex h-12 items-center rounded-full border border-coax-border-input bg-coax-surface px-6 text-sm font-semibold text-coax-text shadow-2xs transition-colors hover:bg-coax-bg"
+                >
+                  Staff Admin Portal
+                </Link>
+              </div>
+            </div>
+
+            {(clinic.address || clinic.phone || clinic.timezone) && (
+              <div className="mt-10 grid gap-3 border-t border-coax-border pt-6 sm:grid-cols-3">
+                {clinic.address && (
+                  <div className="flex items-start gap-2.5 text-sm">
+                    <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-coax-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span className="text-coax-muted">{clinic.address}</span>
+                  </div>
+                )}
+                {clinic.phone && (
+                  <div className="flex items-start gap-2.5 text-sm">
+                    <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-coax-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                    <span className="text-coax-muted">{clinic.phone}</span>
+                  </div>
+                )}
+                <div className="flex items-start gap-2.5 text-sm">
+                  <svg aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-coax-subtle" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l3 2" />
+                  </svg>
+                  <span className="text-coax-muted">Timezone: {clinic.timezone}</span>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
-        <section id="about">
-          <Card title={`About ${clinic.name}`}>
-            <p className="text-sm leading-relaxed text-coax-muted">
-              {websiteConfig.aboutText}
-            </p>
-          </Card>
-        </section>
+        <div className="mx-auto max-w-6xl space-y-14 px-4 pt-12 sm:px-6 sm:pt-16">
+          {/* About */}
+          <section id="about">
+            <div className="rounded-2xl border border-coax-border bg-coax-surface p-6 coax-card-shadow sm:p-8">
+              <p
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: "var(--clinic-primary)" }}
+              >
+                About our practice
+              </p>
+              <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-coax-text">
+                {clinic.name}
+              </h2>
+              <p className="mt-3 max-w-3xl text-sm leading-relaxed text-coax-muted sm:text-base">
+                {websiteConfig.aboutText}
+              </p>
+            </div>
+          </section>
 
-        <section id="treatments" className="space-y-4">
-          <h2 className="text-xl font-bold text-coax-text">
-            Treatments &amp; Services
-          </h2>
-          {treatments.length === 0 ? (
-            <EmptyState
-              title="No treatments published yet"
-              description="Check back soon or contact the clinic directly."
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-3">
-              {treatments.map((treatment) => (
-                <Card
-                  key={treatment.id}
-                  title={treatment.name}
-                  description={`${treatment.durationMinutes} min${
-                    treatment.displayPriceUsd != null
-                      ? ` · $${treatment.displayPriceUsd}`
-                      : ""
-                  }`}
+          {/* Treatments */}
+          <section id="treatments" className="space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p
+                  className="text-xs font-semibold uppercase tracking-wider"
+                  style={{ color: "var(--clinic-primary)" }}
                 >
-                  <p className="text-sm text-coax-muted">{treatment.description}</p>
-                  <div className="mt-4 flex items-center justify-between">
-                    <StatusBadge
-                      label={
-                        treatment.isInstantBookable
-                          ? "Instant Booking"
-                          : "Approval Required"
-                      }
-                      tone={treatment.isInstantBookable ? "info" : "warning"}
-                    />
-                    <Link
-                      href={`/site/${slug}/book?treatment=${treatment.id}`}
-                      className="text-xs font-semibold text-coax-primary hover:underline"
+                  Services
+                </p>
+                <h2 className="mt-1 text-2xl font-bold tracking-tight text-coax-text">
+                  Treatments &amp; Services
+                </h2>
+              </div>
+              <Link
+                href={`/site/${slug}/book`}
+                className="text-sm font-semibold hover:underline underline-offset-4"
+                style={{ color: "var(--clinic-primary)" }}
+              >
+                View booking calendar →
+              </Link>
+            </div>
+
+            {treatments.length === 0 ? (
+              <EmptyState
+                title="No treatments published yet"
+                description="Check back soon or contact the clinic directly."
+              />
+            ) : (
+              <div className="grid gap-5 md:grid-cols-3">
+                {treatments.map((treatment) => (
+                  <article
+                    key={treatment.id}
+                    className="coax-card-interactive flex flex-col rounded-2xl border border-coax-border bg-coax-surface p-6"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-base font-semibold text-coax-text">
+                        {treatment.name}
+                      </h3>
+                      {treatment.displayPriceUsd != null && (
+                        <span className="shrink-0 text-base font-bold tabular-nums text-coax-text">
+                          ${treatment.displayPriceUsd}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs font-medium text-coax-subtle">
+                      {treatment.durationMinutes} min appointment
+                    </p>
+                    <p className="mt-3 flex-1 text-sm leading-relaxed text-coax-muted">
+                      {treatment.description}
+                    </p>
+                    <div className="mt-5 flex items-center justify-between gap-3 border-t border-coax-border pt-4">
+                      <StatusBadge
+                        label={
+                          treatment.isInstantBookable
+                            ? "Instant Booking"
+                            : "Approval Required"
+                        }
+                        tone={treatment.isInstantBookable ? "info" : "warning"}
+                      />
+                      <Link
+                        href={`/site/${slug}/book?treatment=${treatment.id}`}
+                        className="text-xs font-semibold hover:underline underline-offset-2 whitespace-nowrap"
+                        style={{ color: "var(--clinic-primary)" }}
+                      >
+                        {treatment.isInstantBookable ? "Book Now →" : "Request →"}
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Dentists */}
+          <section id="dentists" className="space-y-6">
+            <div>
+              <p
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: "var(--clinic-primary)" }}
+              >
+                Clinical team
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-coax-text">
+                Meet Our Dentists
+              </h2>
+            </div>
+
+            {dentists.length === 0 ? (
+              <EmptyState
+                title="Dentist profiles coming soon"
+                description="Our clinical team profiles are being updated."
+              />
+            ) : (
+              <div className="grid gap-5 md:grid-cols-2">
+                {dentists.map((dentist) => (
+                  <article
+                    key={dentist.id}
+                    className="flex items-start gap-4 rounded-2xl border border-coax-border bg-coax-surface p-6 coax-card-shadow"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                      style={{ backgroundColor: "var(--clinic-primary)" }}
                     >
-                      {treatment.isInstantBookable ? "Book Now →" : "Request →"}
-                    </Link>
+                      {getInitials(dentist.fullName) || "DR"}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-base font-semibold text-coax-text">
+                        {dentist.fullName}
+                      </h3>
+                      <p
+                        className="text-xs font-semibold"
+                        style={{ color: "var(--clinic-primary)" }}
+                      >
+                        {dentist.displayTitle}
+                      </p>
+                      <p className="mt-2 text-sm leading-relaxed text-coax-muted">
+                        {dentist.bio}
+                      </p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Contact */}
+          <section id="contact">
+            <div className="rounded-2xl border border-coax-border bg-coax-surface p-6 coax-card-shadow sm:p-8">
+              <p
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: "var(--clinic-primary)" }}
+              >
+                Visit us
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-coax-text">
+                Contact &amp; Opening Hours
+              </h2>
+              <div className="mt-6 grid gap-8 sm:grid-cols-2">
+                <div className="space-y-4 text-sm">
+                  <div>
+                    <p className="font-semibold text-coax-text">Clinic Address</p>
+                    <p className="mt-1 text-coax-muted">{clinic.address}</p>
                   </div>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section id="dentists" className="space-y-4">
-          <h2 className="text-xl font-bold text-coax-text">
-            Meet Our Dentists
-          </h2>
-          {dentists.length === 0 ? (
-            <EmptyState
-              title="Dentist profiles coming soon"
-              description="Our clinical team profiles are being updated."
-            />
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {dentists.map((dentist) => (
-                <Card
-                  key={dentist.id}
-                  title={dentist.fullName}
-                  description={dentist.displayTitle}
-                >
-                  <p className="text-sm text-coax-muted">{dentist.bio}</p>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section id="contact">
-          <Card title="Contact & Opening Hours">
-            <div className="grid gap-4 text-sm text-coax-muted sm:grid-cols-2">
-              <div>
-                <p className="font-semibold text-coax-text">Clinic Address</p>
-                <p>{clinic.address}</p>
-                <p className="mt-2 font-semibold text-coax-text">Phone &amp; Email</p>
-                <p>
-                  {clinic.phone} · {clinic.email}
-                </p>
-              </div>
-              <div>
-                <p className="font-semibold text-coax-text">Opening Hours</p>
-                <p>
-                  {Object.entries(websiteConfig.openingHours)
-                    .map(([day, hours]) => `${day}: ${hours}`)
-                    .join(" · ")}
-                </p>
-                <p className="mt-2 text-xs text-coax-subtle">
-                  Timezone: {clinic.timezone}
-                </p>
+                  <div>
+                    <p className="font-semibold text-coax-text">Phone &amp; Email</p>
+                    <p className="mt-1 text-coax-muted">
+                      {clinic.phone}
+                      {clinic.phone && clinic.email ? " · " : ""}
+                      {clinic.email}
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-coax-text">
+                    Opening Hours
+                  </p>
+                  {hoursEntries.length > 0 ? (
+                    <dl className="mt-2 divide-y divide-coax-border text-sm">
+                      {hoursEntries.map(([day, hours]) => (
+                        <div
+                          key={day}
+                          className="flex items-center justify-between gap-4 py-2"
+                        >
+                          <dt className="font-medium text-coax-text">{day}</dt>
+                          <dd className="tabular-nums text-coax-muted">{hours}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="mt-2 text-sm text-coax-muted">
+                      Please call the clinic for current hours.
+                    </p>
+                  )}
+                  <p className="mt-3 text-xs text-coax-subtle">
+                    Timezone: {clinic.timezone}
+                  </p>
+                </div>
               </div>
             </div>
-          </Card>
-        </section>
+          </section>
+        </div>
       </main>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-coax-border bg-coax-surface/95 p-3 backdrop-blur-xs md:hidden">
+      {/* Mobile sticky booking CTA */}
+      <div className="coax-glass fixed inset-x-0 bottom-0 z-30 border-t border-coax-border p-3 md:hidden">
         <Link
           href={`/site/${slug}/book`}
-          className="flex h-12 w-full items-center justify-center rounded-lg text-sm font-semibold text-white shadow-sm transition-transform duration-150 active:scale-[0.98]"
-          style={{ backgroundColor: websiteConfig.primaryColor }}
+          className="flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-white shadow-sm transition-transform duration-150 active:scale-[0.97]"
+          style={{ backgroundColor: "var(--clinic-primary)" }}
         >
           Book Appointment
         </Link>

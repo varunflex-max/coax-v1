@@ -382,9 +382,9 @@ export default function OwnerOnboardingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-coax-bg">
+    <div className="coax-hero-backdrop min-h-screen">
       <AppHeader />
-      <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
+      <main className="animate-coax-fade-up mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6 sm:py-12">
         <div>
           <h1 className="text-2xl font-bold text-coax-text">
             Clinic Owner &amp; Manager Portal

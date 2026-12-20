@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireClinicPermission } from "@/server/authorization/rbac";
+import {
+  fetchSubscriptionLockReason,
+  requireClinicPermission,
+} from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 
@@ -54,7 +57,7 @@ export async function getPublicClinicWebsite(slug: string) {
   const admin = createSupabaseAdminClient();
   const { data: clinic, error } = await admin
     .from("clinics")
-    .select("id, name, slug, timezone, phone, email, address, status")
+    .select("id, name, slug, timezone, phone, email, address, status, subscription_id")
     .eq("slug", slug)
     .is("deleted_at", null)
     .single();
@@ -63,8 +66,20 @@ export async function getPublicClinicWebsite(slug: string) {
     throw new AppError("NOT_FOUND", "Clinic website not found.");
   }
 
-  if (clinic.status !== "active") {
-    return { clinic, unavailable: true as const };
+  const { subscription_id: subscriptionId, ...publicClinic } = clinic;
+
+  if (publicClinic.status !== "active") {
+    return { clinic: publicClinic, unavailable: true as const };
+  }
+
+  if (subscriptionId) {
+    const lockReason = await fetchSubscriptionLockReason(subscriptionId);
+    if (lockReason) {
+      return {
+        clinic: { ...publicClinic, status: "locked" as const },
+        unavailable: true as const,
+      };
+    }
   }
 
   const [{ data: config }, { data: treatments }, { data: dentists }] =
@@ -95,7 +110,7 @@ export async function getPublicClinicWebsite(slug: string) {
 
   return {
     unavailable: false as const,
-    clinic,
+    clinic: publicClinic,
     config,
     treatments: treatments ?? [],
     dentists: dentists ?? [],

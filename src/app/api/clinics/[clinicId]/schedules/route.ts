@@ -7,6 +7,7 @@ import { clinicLocalMinutesToUtc } from "@/modules/scheduling/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
+import { assertSameOrigin } from "@/server/http/request";
 
 const dateOnlySchema = z
   .string()
@@ -90,6 +91,7 @@ export async function POST(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const ctx = await requireClinicPermission(clinicId, "dashboard:read");
@@ -185,6 +187,7 @@ export async function PATCH(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const ctx = await requireClinicPermission(clinicId, "schedule:manage");

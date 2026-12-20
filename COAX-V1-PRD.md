@@ -86,7 +86,7 @@ COAX V1 consists of six core clinic modules, supported by three cross-cutting pl
 
 ### 3.7 Cross-Cutting — Subscriptions, Billing & Platform Admin
 - **FR-S1 (7-Day Free Trial):** New Owner/Manager accounts shall be able to start a 7-day free trial for **1 clinic** without providing a payment method upfront.
-- **FR-S2 (Razorpay USD Subscriptions):** Owners shall be able to subscribe to 1-month ($59 / $79 / $99 / $110) or 6-month ($329 / $399, single upfront payment with auto-renewal) plans in USD via Razorpay based on their registered clinic count (1–5).
+- **FR-S2 (Razorpay USD Subscriptions):** Owners shall be able to subscribe to 1-month ($59 / $79 / $99 / $110) or 6-month ($329 / $399, single upfront payment) plans in USD via Razorpay Orders based on their registered clinic count (1–5). *(V1 uses manual renewal; Razorpay Subscriptions API auto-renewal is deferred post-V1.)*
 - **FR-S3 (Clinic Limit Enforcement):** The system shall enforce a hard maximum of **5 clinics** per Owner/Manager account; attempting to register a 6th clinic shall be blocked with guidance to contact support or use a separate account.
 - **FR-S4 (Mid-Cycle Clinic Changes):** Adding a clinic that crosses a pricing tier shall require immediate payment of the tier difference via Razorpay before activation; removing a clinic shall take effect at the next billing cycle with no mid-cycle refund.
 - **FR-P1 (Platform Admin Portal):** COAX Platform Administrators shall access `/platform-admin` to view registered clinics and owner accounts, inspect subscription/trial statuses, and suspend or reactivate clinics. Platform Administrators shall **not** have access to private patient clinical records.
@@ -172,7 +172,7 @@ COAX V1 consists of six core clinic modules, supported by three cross-cutting pl
 1. **Approved Pricing (Immutable):**
    - **7-day Free Trial:** $0, 1 clinic max, no payment method upfront; locks portal & public site on expiry while retaining data.
    - **1-Month Subscription (USD):** 1 clinic = **$59** · 2 clinics = **$79** · 3 clinics = **$99** · 4–5 clinics = **$110**.
-   - **6-Month Subscription (USD):** 1 clinic = **$329** · 2–5 clinics = **$399** (single upfront payment, auto-renews via Razorpay).
+   - **6-Month Subscription (USD):** 1 clinic = **$329** · 2–5 clinics = **$399** (single upfront payment, manual renewal in V1; auto-renewal deferred post-V1).
 2. **5-Clinic Hard Cap:** One Owner/Manager account cannot exceed 5 registered clinics in V1.
 3. **Mid-Cycle Tier Changes:** Upgrades that cross a clinic tier charge the difference immediately; downgrades take effect at the next billing cycle (no mid-cycle refunds).
 4. **Tenant Isolation:** Every clinic record, patient, appointment, staff membership, website config, and clinical note is strictly scoped to a single `clinic_id` and enforced at the database layer (RLS).

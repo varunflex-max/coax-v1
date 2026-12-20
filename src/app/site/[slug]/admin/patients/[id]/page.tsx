@@ -13,6 +13,7 @@ import {
   appointmentStatusTone,
 } from "@/lib/appointments/status-display";
 import { hasClinicPermission } from "@/lib/auth/roles";
+import { unwrapRelation } from "@/lib/supabase/relations";
 
 interface PatientDetail {
   id: string;
@@ -38,6 +39,7 @@ interface PatientAppointmentRow {
 interface SoapVisitRow {
   id: string;
   visit_at: string;
+  updated_at?: string;
   treatments_performed: string[];
   soap_subjective: string;
   soap_objective: string;
@@ -61,6 +63,9 @@ export default function PatientDetailPage() {
   const { clinic, activeRoles } = useClinicAdminContext();
   const canReadClinical = hasClinicPermission(activeRoles, "clinical_notes:read");
   const canWriteClinical = hasClinicPermission(activeRoles, "clinical_notes:write");
+  const canEditClinicalVisits = activeRoles.some(
+    (r) => r === "owner" || r === "manager" || r === "dentist",
+  );
   const canWritePatients = hasClinicPermission(activeRoles, "patients:write");
 
   const [tab, setTab] = React.useState<"overview" | "appointments" | "clinical">(
@@ -82,6 +87,16 @@ export default function PatientDetailPage() {
   const [soapPlan, setSoapPlan] = React.useState("");
   const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [editingVisitId, setEditingVisitId] = React.useState<string | null>(null);
+  const [savingEditVisit, setSavingEditVisit] = React.useState(false);
+  const [editVisitForm, setEditVisitForm] = React.useState({
+    treatmentsInput: "",
+    soapSubjective: "",
+    soapObjective: "",
+    soapAssessment: "",
+    soapPlan: "",
+    baseUpdatedAt: null as string | null,
+  });
 
   const [editingProfile, setEditingProfile] = React.useState(false);
   const [profileForm, setProfileForm] = React.useState({
@@ -232,6 +247,58 @@ export default function PatientDetailPage() {
     }
   }
 
+  function startEditVisit(visit: SoapVisitRow) {
+    setSaveError(null);
+    setSavedMsg(null);
+    setEditingVisitId(visit.id);
+    setEditVisitForm({
+      treatmentsInput: (visit.treatments_performed ?? []).join(", "),
+      soapSubjective: visit.soap_subjective ?? "",
+      soapObjective: visit.soap_objective ?? "",
+      soapAssessment: visit.soap_assessment ?? "",
+      soapPlan: visit.soap_plan ?? "",
+      baseUpdatedAt: visit.updated_at ?? null,
+    });
+  }
+
+  async function handleUpdateVisit(e: React.FormEvent, visitId: string) {
+    e.preventDefault();
+    if (!canEditClinicalVisits || !patient) return;
+    setSavingEditVisit(true);
+    setSaveError(null);
+    setSavedMsg(null);
+    try {
+      const res = await fetch(`/api/clinics/${clinic.id}/clinical-visits`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          visitId,
+          baseUpdatedAt: editVisitForm.baseUpdatedAt,
+          treatmentsPerformed: editVisitForm.treatmentsInput
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean),
+          soapSubjective: editVisitForm.soapSubjective,
+          soapObjective: editVisitForm.soapObjective,
+          soapAssessment: editVisitForm.soapAssessment,
+          soapPlan: editVisitForm.soapPlan,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setSaveError(json.error?.message ?? "Unable to update clinical visit.");
+        return;
+      }
+      setEditingVisitId(null);
+      setSavedMsg("SOAP clinical visit updated.");
+      await loadData();
+    } catch {
+      setSaveError("Network error while updating clinical visit. Please try again.");
+    } finally {
+      setSavingEditVisit(false);
+    }
+  }
+
   if (loading) {
     return <p className="text-sm text-coax-subtle">Loading patient record…</p>;
   }
@@ -272,10 +339,11 @@ export default function PatientDetailPage() {
       <div
         role="group"
         aria-label="Patient record sections"
-        className="flex flex-wrap gap-2 border-b border-coax-border pb-2"
+        className="inline-flex flex-wrap gap-1.5 rounded-full border border-coax-border bg-coax-surface p-1 shadow-2xs"
       >
         <Button
           size="sm"
+          pill
           aria-pressed={tab === "overview"}
           variant={tab === "overview" ? "primary" : "ghost"}
           onClick={() => setTab("overview")}
@@ -284,6 +352,7 @@ export default function PatientDetailPage() {
         </Button>
         <Button
           size="sm"
+          pill
           aria-pressed={tab === "appointments"}
           variant={tab === "appointments" ? "primary" : "ghost"}
           onClick={() => setTab("appointments")}
@@ -293,6 +362,7 @@ export default function PatientDetailPage() {
         {canReadClinical && (
           <Button
             size="sm"
+            pill
             aria-pressed={tab === "clinical"}
             variant={tab === "clinical" ? "primary" : "ghost"}
             onClick={() => setTab("clinical")}
@@ -434,9 +504,7 @@ export default function PatientDetailPage() {
           ) : (
             <div className="divide-y divide-coax-border">
               {appointments.map((appt) => {
-                const treatment = Array.isArray(appt.treatments)
-                  ? appt.treatments[0]
-                  : appt.treatments;
+                const treatment = unwrapRelation(appt.treatments);
                 return (
                   <div
                     key={appt.id}
@@ -525,24 +593,116 @@ export default function PatientDetailPage() {
                     key={visit.id}
                     className="rounded-lg border border-coax-border p-4 text-sm"
                   >
-                    <p className="text-xs font-semibold text-coax-subtle">
-                      {new Date(visit.visit_at).toLocaleString()} ·{" "}
-                      {(visit.treatments_performed ?? []).join(", ") || "Visit"}
-                    </p>
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      <p>
-                        <strong>S:</strong> {visit.soap_subjective}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold text-coax-subtle">
+                        {new Date(visit.visit_at).toLocaleString()} ·{" "}
+                        {(visit.treatments_performed ?? []).join(", ") || "Visit"}
                       </p>
-                      <p>
-                        <strong>O:</strong> {visit.soap_objective}
-                      </p>
-                      <p>
-                        <strong>A:</strong> {visit.soap_assessment}
-                      </p>
-                      <p>
-                        <strong>P:</strong> {visit.soap_plan}
-                      </p>
+                      {canEditClinicalVisits && editingVisitId !== visit.id && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => startEditVisit(visit)}
+                        >
+                          Edit
+                        </Button>
+                      )}
                     </div>
+                    {editingVisitId === visit.id ? (
+                      <form
+                        onSubmit={(e) => void handleUpdateVisit(e, visit.id)}
+                        className="mt-3 space-y-3"
+                      >
+                        <Input
+                          id={`edit-treatments-${visit.id}`}
+                          label="Treatments Performed (comma-separated)"
+                          value={editVisitForm.treatmentsInput}
+                          onChange={(e) =>
+                            setEditVisitForm((p) => ({
+                              ...p,
+                              treatmentsInput: e.target.value,
+                            }))
+                          }
+                        />
+                        <Textarea
+                          id={`edit-soap-s-${visit.id}`}
+                          label="Subjective (S)"
+                          required
+                          value={editVisitForm.soapSubjective}
+                          onChange={(e) =>
+                            setEditVisitForm((p) => ({
+                              ...p,
+                              soapSubjective: e.target.value,
+                            }))
+                          }
+                        />
+                        <Textarea
+                          id={`edit-soap-o-${visit.id}`}
+                          label="Objective (O)"
+                          required
+                          value={editVisitForm.soapObjective}
+                          onChange={(e) =>
+                            setEditVisitForm((p) => ({
+                              ...p,
+                              soapObjective: e.target.value,
+                            }))
+                          }
+                        />
+                        <Textarea
+                          id={`edit-soap-a-${visit.id}`}
+                          label="Assessment (A)"
+                          required
+                          value={editVisitForm.soapAssessment}
+                          onChange={(e) =>
+                            setEditVisitForm((p) => ({
+                              ...p,
+                              soapAssessment: e.target.value,
+                            }))
+                          }
+                        />
+                        <Textarea
+                          id={`edit-soap-p-${visit.id}`}
+                          label="Plan (P)"
+                          required
+                          value={editVisitForm.soapPlan}
+                          onChange={(e) =>
+                            setEditVisitForm((p) => ({
+                              ...p,
+                              soapPlan: e.target.value,
+                            }))
+                          }
+                        />
+                        <div className="flex gap-2">
+                          <Button type="submit" size="sm" disabled={savingEditVisit}>
+                            {savingEditVisit ? "Saving…" : "Save Changes"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={savingEditVisit}
+                            onClick={() => setEditingVisitId(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <p>
+                          <strong>S:</strong> {visit.soap_subjective}
+                        </p>
+                        <p>
+                          <strong>O:</strong> {visit.soap_objective}
+                        </p>
+                        <p>
+                          <strong>A:</strong> {visit.soap_assessment}
+                        </p>
+                        <p>
+                          <strong>P:</strong> {visit.soap_plan}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

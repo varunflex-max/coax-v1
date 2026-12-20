@@ -13,6 +13,7 @@ import {
   relationName,
 } from "@/lib/appointments/status-display";
 import { hasClinicPermission } from "@/lib/auth/roles";
+import { unwrapRelation } from "@/lib/supabase/relations";
 
 interface AppointmentRow {
   id: string;
@@ -49,13 +50,9 @@ function appointmentTreatment(appt: AppointmentRow): string {
 }
 
 function appointmentDentist(appt: AppointmentRow): string {
-  const membership = Array.isArray(appt.clinic_memberships)
-    ? appt.clinic_memberships[0]
-    : appt.clinic_memberships;
+  const membership = unwrapRelation(appt.clinic_memberships);
   if (!membership) return "Unassigned";
-  const profile = Array.isArray(membership.profiles)
-    ? membership.profiles[0]
-    : membership.profiles;
+  const profile = unwrapRelation(membership.profiles);
   return profile?.full_name || "Unassigned";
 }
 
@@ -237,7 +234,7 @@ export default function AdminAppointmentsPage() {
             className="h-11 rounded-md border border-coax-border-input bg-coax-surface px-2 text-xs text-coax-text focus:outline-none focus:ring-2 focus:ring-coax-primary sm:h-9"
           >
             {dentists.map((d) => {
-              const p = Array.isArray(d.profiles) ? d.profiles[0] : d.profiles;
+              const p = unwrapRelation(d.profiles);
               return (
                 <option key={d.id} value={d.id}>
                   {p?.full_name || "Dentist"}

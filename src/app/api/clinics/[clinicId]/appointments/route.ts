@@ -50,10 +50,63 @@ export async function GET(
     }
 
     if (search && search.trim()) {
-      const sanitized = search.trim().replace(/[,()*]/g, "");
+      const sanitized = search.trim().replace(/[,()*"]/g, "");
       if (sanitized) {
         const term = `%${sanitized}%`;
-        appointmentsQuery = appointmentsQuery.or(`patients.full_name.ilike.${term},treatments.name.ilike.${term}`);
+        // PostgREST does not support cross-table columns in a top-level .or()
+        // filter; resolve matching patient/treatment IDs first in parallel.
+        const [{ data: matchingPatients, error: patErr }, { data: matchingTreatments, error: trErr }] =
+          await Promise.all([
+            supabase
+              .from("patients")
+              .select("id")
+              .eq("clinic_id", clinicId)
+              .is("deleted_at", null)
+              .ilike("full_name", term)
+              .limit(100),
+            supabase
+              .from("treatments")
+              .select("id")
+              .eq("clinic_id", clinicId)
+              .ilike("name", term)
+              .limit(100),
+          ]);
+
+        if (patErr || trErr) {
+          throw new AppError("INTERNAL_ERROR", "Unable to search clinic appointments.");
+        }
+
+        const clauses: string[] = [];
+        const patientIds = (matchingPatients ?? []).map((p) => p.id as string);
+        const treatmentIds = (matchingTreatments ?? []).map((t) => t.id as string);
+        if (patientIds.length > 0) {
+          clauses.push(`patient_id.in.(${patientIds.join(",")})`);
+        }
+        if (treatmentIds.length > 0) {
+          clauses.push(`treatment_id.in.(${treatmentIds.join(",")})`);
+        }
+
+        if (clauses.length === 0) {
+          const { data: dentists } = await supabase
+            .from("clinic_memberships")
+            .select("id, profiles!inner(full_name)")
+            .eq("clinic_id", clinicId)
+            .eq("status", "active")
+            .contains("roles", ["dentist"]);
+          return NextResponse.json({
+            ok: true,
+            data: {
+              appointments: buildPaginatedResponse<AppointmentItem>([], {
+                limit,
+                offset,
+                total: 0,
+              }),
+              dentists: dentists ?? [],
+            },
+          });
+        }
+
+        appointmentsQuery = appointmentsQuery.or(clauses.join(","));
       }
     }
 

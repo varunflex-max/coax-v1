@@ -242,7 +242,7 @@ export default function ClinicBookingPage() {
     return (
       <div className="min-h-screen bg-coax-bg flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-coax-text">Invalid Clinic</h1>
+          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">Invalid Clinic</h1>
           <p className="mt-2 text-coax-muted">Please visit a valid clinic website.</p>
         </div>
       </div>
@@ -251,17 +251,17 @@ export default function ClinicBookingPage() {
 
   return (
     <div className="min-h-screen bg-coax-bg">
-      <header className="border-b border-coax-border bg-coax-surface">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
+      <header className="coax-glass sticky top-0 z-30 border-b border-coax-border/80">
+        <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
           <Link
             href={`/site/${slug}`}
-            className="text-sm font-medium text-coax-primary hover:underline"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-coax-border bg-coax-surface px-3.5 text-xs font-semibold text-coax-primary shadow-2xs transition-colors hover:bg-coax-bg"
           >
-            ← Back to {slug}.coax.com
+            ← Back to {slug}
           </Link>
           <Link
             href={`/site/${slug}/patient`}
-            className="text-sm text-coax-muted hover:text-coax-primary-hover"
+            className="inline-flex h-9 items-center rounded-full px-3.5 text-xs font-medium text-coax-muted transition-colors hover:bg-coax-bg hover:text-coax-text"
           >
             Patient Portal
           </Link>
@@ -270,7 +270,7 @@ export default function ClinicBookingPage() {
 
       <main className="animate-coax-fade-up mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
-          <h1 className="text-2xl font-bold text-coax-text">
+          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">
             Book an Appointment
           </h1>
           <p className="mt-1 text-sm text-coax-muted">
@@ -383,7 +383,7 @@ export default function ClinicBookingPage() {
                         ))}
                       </div>
                     ) : liveSlots.length === 0 ? (
-                      <p className="text-xs text-amber-700">
+                      <p className="text-xs text-coax-warning">
                         No open slots on {preferredDate}. Please try another date.
                       </p>
                     ) : (
@@ -402,10 +402,10 @@ export default function ClinicBookingPage() {
                                 setSelectedLiveSlot(slot);
                                 setSlotOrWindow(slot.label);
                               }}
-                              className={`h-11 sm:h-10 rounded-md border text-xs font-medium transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
+                              className={`h-11 sm:h-10 rounded-full border text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
                                 isSelected
-                                  ? "border-coax-primary bg-coax-primary text-white"
-                                  : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
+                                  ? "border-coax-primary bg-coax-primary text-white shadow-xs"
+                                  : "border-coax-border-input bg-coax-surface text-coax-muted hover:border-coax-border-strong hover:bg-coax-bg"
                               }`}
                             >
                               {slot.label}

@@ -27,7 +27,8 @@ yarn-error.log*
 
 # Local env files (NEVER commit real secrets)
 .env
-.env*.local
+.env.*
+!.env.example
 
 # Cloudflare Workers / OpenNext
 /.open-next/

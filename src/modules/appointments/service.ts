@@ -1,12 +1,16 @@
 import { z } from "zod";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
-import { formatClinicDateTimeLabel } from "@/lib/time/clinic-time";
+import { unwrapRelation } from "@/lib/supabase/relations";
+import { formatClinicDateTimeLabel, formatClinicDateYmd } from "@/lib/time/clinic-time";
 import {
   assertDentistAvailableForWindow,
   getClinicAvailableSlots,
 } from "@/modules/scheduling/service";
-import { requireClinicPermission } from "@/server/authorization/rbac";
+import {
+  fetchSubscriptionLockReason,
+  requireClinicPermission,
+} from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
 import { checkRateLimit } from "@/server/rate-limit/limiter";
@@ -45,12 +49,13 @@ export async function createPublicClinicBooking(
   rateLimitKey = "public-booking",
 ) {
   await checkRateLimit(`booking:${clinicId}:${rateLimitKey}`, 15, 60_000);
+  await checkRateLimit(`booking:clinic:${clinicId}`, 60, 60_000);
   const parsed = createPublicBookingSchema.parse(input);
   const admin = createSupabaseAdminClient();
 
   const { data: clinic, error: clinicErr } = await admin
     .from("clinics")
-    .select("id, name, status, timezone")
+    .select("id, name, status, timezone, subscription_id")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .single();
@@ -61,6 +66,13 @@ export async function createPublicClinicBooking(
 
   if (clinic.status !== "active") {
     throw new AppError("LOCKED", "This clinic is currently unavailable for booking.");
+  }
+
+  if (clinic.subscription_id) {
+    const lockReason = await fetchSubscriptionLockReason(clinic.subscription_id);
+    if (lockReason) {
+      throw new AppError("LOCKED", "This clinic is currently unavailable for booking.");
+    }
   }
 
   const { data: treatment, error: trErr } = await admin
@@ -116,12 +128,7 @@ export async function createPublicClinicBooking(
 
   if (isInstant) {
     const clinicTz = (clinic.timezone as string) || "UTC";
-    const dateYmd = new Intl.DateTimeFormat("en-CA", {
-      timeZone: clinicTz,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(startsAt);
+    const dateYmd = formatClinicDateYmd(startsAt, clinicTz);
     const available = await getClinicAvailableSlots(clinicId, {
       treatmentId: parsed.treatmentId,
       date: dateYmd,
@@ -204,7 +211,7 @@ export async function createPublicClinicBooking(
       status: isInstant ? "confirmed" : "requested",
       patient_notes: parsed.patientNotes ?? null,
     })
-    .select("*")
+    .select("id, booking_type, starts_at, ends_at, status, created_at")
     .single();
 
   if (apptErr) {
@@ -386,13 +393,9 @@ export async function updateClinicAppointmentStatus(
     parsed.status === "cancelled" ||
     parsed.status === "rescheduled"
   ) {
-    const patient = Array.isArray(data.patients)
-      ? data.patients[0]
-      : data.patients;
-    const clinic = Array.isArray(data.clinics) ? data.clinics[0] : data.clinics;
-    const treatment = Array.isArray(data.treatments)
-      ? data.treatments[0]
-      : data.treatments;
+    const patient = unwrapRelation(data.patients);
+    const clinic = unwrapRelation(data.clinics);
+    const treatment = unwrapRelation(data.treatments);
 
     if (patient?.email) {
       await sendBookingLifecycleEmail({

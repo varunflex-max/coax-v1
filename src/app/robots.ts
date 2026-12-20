@@ -15,6 +15,7 @@ export default function robots(): MetadataRoute.Robots {
           "/api/",
           "/site/*/admin",
           "/site/*/book",
+          "/site/*/patient",
           "/onboarding/",
           "/platform-admin",
         ],

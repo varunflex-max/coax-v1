@@ -7,9 +7,8 @@ import {
 } from "@/lib/pagination";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireClinicPermission } from "@/server/authorization/rbac";
-import { AppError } from "@/server/errors/app-error";
+import { AppError, OptimisticConflictError } from "@/server/errors/app-error";
 import { recordClinicAuditEvent } from "@/server/logging/audit";
-import { OptimisticConflictError } from "@/modules/patients/service";
 
 interface ClinicalVisitData {
   id: string;
@@ -26,9 +25,12 @@ interface ClinicalVisitData {
   soap_assessment: string;
   soap_plan: string;
   created_at: string;
+  updated_at?: string;
 }
 
-const appliedClinicalDrafts = new Map<string, Record<string, unknown>>();
+// Draft idempotency for createManualClinicalVisit is backed by the unique
+// partial index public.idx_clinical_visits_clinic_draft_id (migration 0012),
+// which persists across Cloudflare Workers isolates and restarts.
 
 /**
  * Approved SOAP clinical visit validation schema.
@@ -63,7 +65,7 @@ export async function listPatientClinicalVisits(
   const { data, error, count } = await supabase
     .from("clinical_visits")
     .select(
-      "id, clinic_id, appointment_id, patient_id, dentist_membership_id, visit_at, treatments_performed, medical_conditions_snapshot, allergies_snapshot, soap_subjective, soap_objective, soap_assessment, soap_plan, created_at",
+      "id, clinic_id, appointment_id, patient_id, dentist_membership_id, visit_at, treatments_performed, medical_conditions_snapshot, allergies_snapshot, soap_subjective, soap_objective, soap_assessment, soap_plan, created_at, updated_at",
       { count: "exact" }
     )
     .eq("clinic_id", clinicId)
@@ -96,14 +98,17 @@ export async function createManualClinicalVisit(
   const parsed = createSoapClinicalVisitSchema.parse(input);
   const ctx = await requireClinicPermission(clinicId, "clinical_notes:write");
 
-  if (parsed.draftId) {
-    const cached = appliedClinicalDrafts.get(
-      `${clinicId}:create:${parsed.draftId}`,
-    );
-    if (cached) return cached;
-  }
-
   const supabase = await createSupabaseServerClient();
+
+  if (parsed.draftId) {
+    const { data: existingDraft } = await supabase
+      .from("clinical_visits")
+      .select("*")
+      .eq("clinic_id", clinicId)
+      .eq("draft_id", parsed.draftId)
+      .maybeSingle();
+    if (existingDraft) return existingDraft;
+  }
 
   const { data: patient, error: patientErr } = await supabase
     .from("patients")
@@ -141,6 +146,7 @@ export async function createManualClinicalVisit(
       patient_id: parsed.patientId,
       appointment_id: parsed.appointmentId ?? null,
       dentist_membership_id: ctx.membershipId,
+      draft_id: parsed.draftId ?? null,
       treatments_performed: parsed.treatmentsPerformed,
       medical_conditions_snapshot: parsed.medicalConditionsSnapshot ?? null,
       allergies_snapshot: parsed.allergiesSnapshot ?? null,
@@ -153,15 +159,16 @@ export async function createManualClinicalVisit(
     .single();
 
   if (error || !data) {
+    if (error?.code === "23505" && parsed.draftId) {
+      const { data: raced } = await supabase
+        .from("clinical_visits")
+        .select("*")
+        .eq("clinic_id", clinicId)
+        .eq("draft_id", parsed.draftId)
+        .maybeSingle();
+      if (raced) return raced;
+    }
     throw new AppError("INTERNAL_ERROR", "Unable to save clinical visit.");
-  }
-
-  if (parsed.draftId) {
-    if (appliedClinicalDrafts.size >= 500) appliedClinicalDrafts.clear();
-    appliedClinicalDrafts.set(
-      `${clinicId}:create:${parsed.draftId}`,
-      data as Record<string, unknown>,
-    );
   }
 
   await recordClinicAuditEvent(supabase, {
@@ -202,13 +209,6 @@ export async function updateManualClinicalVisit(
       "FORBIDDEN",
       "Only clinic owners, managers, or dentists can edit existing clinical visits.",
     );
-  }
-
-  if (parsed.draftId) {
-    const cached = appliedClinicalDrafts.get(
-      `${clinicId}:update:${parsed.visitId}:${parsed.draftId}`,
-    );
-    if (cached) return cached;
   }
 
   const supabase = await createSupabaseServerClient();
@@ -280,14 +280,6 @@ export async function updateManualClinicalVisit(
       "Clinical visit was modified on the server while you were offline.",
       ((latest?.updated_at as string | undefined) ?? currentUpdatedAt),
       (latest as Record<string, unknown>) ?? (existing as Record<string, unknown>),
-    );
-  }
-
-  if (parsed.draftId) {
-    if (appliedClinicalDrafts.size >= 500) appliedClinicalDrafts.clear();
-    appliedClinicalDrafts.set(
-      `${clinicId}:update:${parsed.visitId}:${parsed.draftId}`,
-      updated as Record<string, unknown>,
     );
   }
 

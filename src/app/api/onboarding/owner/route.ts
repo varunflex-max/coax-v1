@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unwrapRelation } from "@/lib/supabase/relations";
 import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
@@ -6,8 +7,11 @@ import {
 import { listUserClinics, registerOwnerClinic } from "@/modules/clinics/service";
 import { ensureTermsAccepted } from "@/modules/legal/service";
 import {
+  cancelSubscriptionAtPeriodEnd,
+  clearPendingUpgrade,
   createMidCycleUpgradeCheckout,
   createSubscriptionCheckout,
+  listOwnerPayments,
   startSevenDayTrial,
   verifyAndActivateSubscriptionPayment,
 } from "@/modules/subscriptions/service";
@@ -26,22 +30,23 @@ export async function GET() {
     if (!user) {
       return NextResponse.json({
         ok: true,
-        data: { authenticated: false, user: null, subscription: null, clinics: [] },
+        data: { authenticated: false, user: null, subscription: null, clinics: [], payments: [] },
       });
     }
 
     const supabase = await createSupabaseServerClient();
-    const [{ data: subscription }, memberships] = await Promise.all([
+    const [{ data: subscription }, memberships, payments] = await Promise.all([
       supabase
         .from("subscriptions")
-        .select("id, plan_type, clinic_limit, status, trial_ends_at")
+        .select("id, plan_type, clinic_limit, pending_clinic_limit, status, trial_ends_at, current_period_end, cancel_at_period_end")
         .eq("owner_user_id", user.id)
         .maybeSingle(),
       listUserClinics(),
+      listOwnerPayments(user.id),
     ]);
 
     const clinics = memberships.map((m) => {
-      const c = Array.isArray(m.clinics) ? m.clinics[0] : m.clinics;
+      const c = unwrapRelation(m.clinics);
       return {
         id: c?.id ?? "",
         name: c?.name ?? "",
@@ -58,6 +63,7 @@ export async function GET() {
         user,
         subscription: subscription ?? null,
         clinics,
+        payments,
       },
     });
   } catch (err) {
@@ -81,6 +87,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const action =
       typeof body?.action === "string" ? body.action : "register_clinic";
+
+    if (action === "clear_pending_upgrade") {
+      const sub = await clearPendingUpgrade();
+      return NextResponse.json({ ok: true, data: sub }, { status: 200 });
+    }
+    if (action === "cancel_subscription") {
+      const sub = await cancelSubscriptionAtPeriodEnd();
+      return NextResponse.json({ ok: true, data: sub }, { status: 200 });
+    }
     const context =
       action === "create_checkout" ||
       action === "upgrade_tier" ||

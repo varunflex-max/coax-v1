@@ -42,21 +42,17 @@ async function razorpayApiFetch(
   }
 }
 
-/**
- * Verifies Razorpay webhook authenticity using HMAC-SHA256 and timingSafeEqual.
- */
-export function verifyRazorpayWebhookSignature(params: {
-  rawBody: string;
-  signatureHeader: string | null;
-  webhookSecret?: string;
+function verifyHmacSha256Hex(params: {
+  payload: string;
+  secret: string | undefined;
+  signatureHeader: string | null | undefined;
 }): boolean {
-  const secret = params.webhookSecret ?? getServerEnv().RAZORPAY_WEBHOOK_SECRET;
-  if (!secret || !params.signatureHeader) {
+  if (!params.secret || !params.signatureHeader) {
     return false;
   }
 
-  const expectedHex = createHmac("sha256", secret)
-    .update(params.rawBody)
+  const expectedHex = createHmac("sha256", params.secret)
+    .update(params.payload)
     .digest("hex");
 
   const expectedBuf = Buffer.from(expectedHex, "utf8");
@@ -67,6 +63,21 @@ export function verifyRazorpayWebhookSignature(params: {
   }
 
   return timingSafeEqual(expectedBuf, receivedBuf);
+}
+
+/**
+ * Verifies Razorpay webhook authenticity using HMAC-SHA256 and timingSafeEqual.
+ */
+export function verifyRazorpayWebhookSignature(params: {
+  rawBody: string;
+  signatureHeader: string | null;
+  webhookSecret?: string;
+}): boolean {
+  return verifyHmacSha256Hex({
+    payload: params.rawBody,
+    secret: params.webhookSecret ?? getServerEnv().RAZORPAY_WEBHOOK_SECRET,
+    signatureHeader: params.signatureHeader,
+  });
 }
 
 /**
@@ -202,21 +213,13 @@ export function verifyRazorpayPaymentSignature(params: {
   signature: string | null | undefined;
   keySecret?: string;
 }): boolean {
-  const secret = params.keySecret ?? getServerEnv().RAZORPAY_KEY_SECRET;
-  if (!secret || !params.signature || !params.orderId || !params.paymentId) {
+  if (!params.orderId || !params.paymentId) {
     return false;
   }
 
-  const expectedHex = createHmac("sha256", secret)
-    .update(`${params.orderId}|${params.paymentId}`)
-    .digest("hex");
-
-  const expectedBuf = Buffer.from(expectedHex, "utf8");
-  const receivedBuf = Buffer.from(params.signature.trim(), "utf8");
-
-  if (expectedBuf.length !== receivedBuf.length) {
-    return false;
-  }
-
-  return timingSafeEqual(expectedBuf, receivedBuf);
+  return verifyHmacSha256Hex({
+    payload: `${params.orderId}|${params.paymentId}`,
+    secret: params.keySecret ?? getServerEnv().RAZORPAY_KEY_SECRET,
+    signatureHeader: params.signature,
+  });
 }

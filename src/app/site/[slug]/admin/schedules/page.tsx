@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
+import { unwrapRelation } from "@/lib/supabase/relations";
 
 interface ScheduleRequestRow {
   id: string;
@@ -228,14 +229,8 @@ export default function AdminSchedulesPage() {
         ) : (
           <div className="divide-y divide-coax-border">
             {schedules.map((s) => {
-              const m = Array.isArray(s.clinic_memberships)
-                ? s.clinic_memberships[0]
-                : s.clinic_memberships;
-              const p = m?.profiles
-                ? Array.isArray(m.profiles)
-                  ? m.profiles[0]
-                  : m.profiles
-                : undefined;
+              const m = unwrapRelation(s.clinic_memberships);
+              const p = unwrapRelation(m?.profiles);
               return (
                 <div
                   key={s.id}
@@ -270,12 +265,8 @@ export default function AdminSchedulesPage() {
         ) : (
           <div className="divide-y divide-coax-border">
             {requests.map((req) => {
-              const member = Array.isArray(req.clinic_memberships)
-                ? req.clinic_memberships[0]
-                : req.clinic_memberships;
-              const profile = Array.isArray(member?.profiles)
-                ? member?.profiles[0]
-                : member?.profiles;
+              const member = unwrapRelation(req.clinic_memberships);
+              const profile = unwrapRelation(member?.profiles);
 
               return (
                 <div

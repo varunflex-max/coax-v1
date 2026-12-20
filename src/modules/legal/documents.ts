@@ -91,7 +91,7 @@ const PRIVACY: LegalDocument = {
     },
     {
       heading: "4. Sharing and sub-processors",
-      body: "We use infrastructure and service providers including Supabase (database and authentication), Cloudflare (hosting and edge security), Razorpay (payments), and Brevo (transactional email). They process data only to provide those services under their agreements. We may disclose information where required by law or to protect the rights and safety of users.",
+      body: "We use infrastructure and service providers including Supabase (database and authentication), Cloudflare (hosting and edge security), Razorpay (payments), and Resend (transactional email). They process data only to provide those services under their agreements. We may disclose information where required by law or to protect the rights and safety of users.",
     },
     {
       heading: "5. Retention and security",

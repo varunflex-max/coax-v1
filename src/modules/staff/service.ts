@@ -136,6 +136,37 @@ export async function redeemStaffRegistrationCode(
     );
   }
 
+  // Ensure the target clinic is active and not deleted before claiming.
+  const { data: clinicRow, error: clinicErr } = await admin
+    .from("clinics")
+    .select("id, status, deleted_at")
+    .eq("id", candidate.clinic_id)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (clinicErr || !clinicRow || clinicRow.status !== "active") {
+    throw new AppError(
+      "FORBIDDEN",
+      "This clinic is currently unavailable for staff onboarding.",
+    );
+  }
+
+  // Reject inactive existing memberships before claiming the code so a
+  // lower-privilege invite cannot silently reactivate prior higher roles.
+  const { data: preExistingMembership } = await admin
+    .from("clinic_memberships")
+    .select("id, status")
+    .eq("clinic_id", candidate.clinic_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (preExistingMembership?.status === "inactive") {
+    throw new AppError(
+      "FORBIDDEN",
+      "Your previous membership at this clinic was deactivated. Ask a Clinic Owner or Manager to reactivate your account.",
+    );
+  }
+
   // Atomic claim: single UPDATE with all validation predicates + RETURNING,
   // so a concurrent redemption of the same code loses cleanly here.
   const { data: claimedCode, error: claimError } = await admin
@@ -171,10 +202,18 @@ export async function redeemStaffRegistrationCode(
 
   const { data: existingMembership } = await admin
     .from("clinic_memberships")
-    .select("id, roles")
+    .select("id, roles, status")
     .eq("clinic_id", claimedCode.clinic_id)
     .eq("user_id", user.id)
     .maybeSingle();
+
+  if (existingMembership?.status === "inactive") {
+    await releaseClaim();
+    throw new AppError(
+      "FORBIDDEN",
+      "Your previous membership at this clinic was deactivated. Ask a Clinic Owner or Manager to reactivate your account.",
+    );
+  }
 
   const nextRoles = Array.from(
     new Set([...(existingMembership?.roles ?? []), claimedCode.bound_role]),

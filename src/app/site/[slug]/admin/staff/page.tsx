@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
 import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { CLINIC_ROLES, hasClinicPermission } from "@/lib/auth/roles";
+import { unwrapRelation } from "@/lib/supabase/relations";
 
 interface StaffMemberRow {
   id: string;
@@ -218,9 +219,7 @@ export default function AdminStaffPage() {
           ) : (
             <div className="divide-y divide-coax-border">
               {staff.map((member) => {
-                const profile = Array.isArray(member.profiles)
-                  ? member.profiles[0]
-                  : member.profiles;
+                const profile = unwrapRelation(member.profiles);
                 return (
                   <div
                     key={member.id}

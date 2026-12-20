@@ -21,7 +21,7 @@ function FieldWrapper({
     <div className="space-y-1.5">
       <label
         htmlFor={id}
-        className="block text-sm font-medium text-coax-text"
+        className="block text-[13px] font-medium text-coax-text"
       >
         {label}
         {required && <span className="ml-0.5 text-coax-danger">*</span>}
@@ -29,13 +29,16 @@ function FieldWrapper({
       {children}
       {hint && !error && <p className="text-xs text-coax-muted">{hint}</p>}
       {error && (
-        <p id={`${id}-error`} role="alert" className="text-xs text-coax-danger">
+        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-coax-danger">
           {error}
         </p>
       )}
     </div>
   );
 }
+
+const CONTROL_BASE =
+  "w-full rounded-xl border bg-coax-surface text-sm text-coax-text placeholder:text-coax-subtle shadow-2xs transition-[border-color,box-shadow,background-color] duration-150 hover:border-coax-border-strong focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/18 disabled:bg-coax-disabled disabled:text-coax-subtle";
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -67,9 +70,9 @@ export function Input({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-11 sm:h-10 w-full rounded-md border bg-coax-surface px-3 text-sm text-coax-text placeholder:text-coax-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
-          error ? "border-coax-danger" : "border-coax-border-input"
-        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
+        className={`h-11 sm:h-10 px-3.5 ${CONTROL_BASE} ${
+          error ? "border-coax-danger focus:border-coax-danger focus:ring-coax-danger/20" : "border-coax-border-input"
+        } ${className}`}
         {...props}
       />
     </FieldWrapper>
@@ -106,9 +109,9 @@ export function Textarea({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`min-h-[96px] w-full rounded-md border bg-coax-surface p-3 text-sm text-coax-text placeholder:text-coax-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
-          error ? "border-coax-danger" : "border-coax-border-input"
-        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
+        className={`min-h-[100px] p-3.5 ${CONTROL_BASE} ${
+          error ? "border-coax-danger focus:border-coax-danger focus:ring-coax-danger/20" : "border-coax-border-input"
+        } ${className}`}
         {...props}
       />
     </FieldWrapper>
@@ -147,9 +150,9 @@ export function Select({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-11 sm:h-10 w-full rounded-md border bg-coax-surface px-3 text-sm text-coax-text transition-colors focus:outline-none focus:ring-2 focus:ring-coax-primary ${
-          error ? "border-coax-danger" : "border-coax-border-input"
-        } disabled:bg-coax-disabled disabled:text-coax-subtle ${className}`}
+        className={`h-11 sm:h-10 px-3.5 ${CONTROL_BASE} ${
+          error ? "border-coax-danger focus:border-coax-danger focus:ring-coax-danger/20" : "border-coax-border-input"
+        } ${className}`}
         {...props}
       >
         {options.map((opt) => (

@@ -22,7 +22,7 @@ export const SUBSCRIPTION_PLANS = [
   {
     id: "six_month",
     label: "6-Month Subscription",
-    durationLabel: "6 months (Auto-renews)",
+    durationLabel: "6 months (manual renewal)",
     maxClinics: 5,
     priceSummary: "$329 (1 clinic) · $399 (2–5 clinics)",
   },

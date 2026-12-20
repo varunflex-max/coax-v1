@@ -16,8 +16,23 @@ import { hasClinicPermission } from "@/lib/auth/roles";
 interface LiveSubState {
   plan_type: string;
   clinic_limit: number;
+  pending_clinic_limit?: number | null;
   status: string;
   trial_ends_at: string | null;
+  current_period_end?: string | null;
+  cancel_at_period_end?: boolean;
+}
+
+interface PaymentRecord {
+  id: string;
+  razorpay_payment_id: string;
+  amount_cents: number;
+  currency: string;
+  plan_type: string;
+  clinic_limit: number;
+  kind: "subscription" | "upgrade";
+  status: string;
+  created_at: string;
 }
 
 export default function AdminBillingPage() {
@@ -27,6 +42,7 @@ export default function AdminBillingPage() {
     "subscription:manage",
   );
   const [sub, setSub] = React.useState<LiveSubState | null>(null);
+  const [payments, setPayments] = React.useState<PaymentRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [checkoutInfo, setCheckoutInfo] = React.useState<string | null>(null);
@@ -87,8 +103,10 @@ export default function AdminBillingPage() {
       setSub({
         plan_type: activated.plan_type,
         clinic_limit: activated.clinic_limit,
+        pending_clinic_limit: null,
         status: activated.status,
         trial_ends_at: null,
+        current_period_end: activated.current_period_end,
       });
       setCheckoutInfo(
         `Payment received. Your ${activated.plan_type === "six_month" ? "6-month" : "1-month"} plan is active for ${activated.clinic_limit} clinic${activated.clinic_limit > 1 ? "s" : ""}.`,
@@ -114,8 +132,10 @@ export default function AdminBillingPage() {
       setSub({
         plan_type: activated.plan_type,
         clinic_limit: activated.clinic_limit,
+        pending_clinic_limit: null,
         status: activated.status,
         trial_ends_at: null,
+        current_period_end: activated.current_period_end,
       });
       setCheckoutInfo(
         `Payment received. Your plan now covers ${activated.clinic_limit} clinics.`,
@@ -124,6 +144,56 @@ export default function AdminBillingPage() {
       setError(
         err instanceof Error ? err.message : "Unable to complete tier upgrade.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearPendingUpgrade() {
+    setError(null);
+    setCheckoutInfo(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear_pending_upgrade" }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to cancel pending upgrade.");
+        return;
+      }
+      setSub(json.data);
+      setCheckoutInfo("Pending clinic tier upgrade cancelled.");
+    } catch {
+      setError("Unable to cancel pending upgrade.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancelSubscription() {
+    setError(null);
+    setCheckoutInfo(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel_subscription" }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to cancel subscription.");
+        return;
+      }
+      setSub(json.data);
+      setCheckoutInfo(
+        "Subscription marked to cancel at the end of the current period. Access continues until then.",
+      );
+    } catch {
+      setError("Unable to cancel subscription.");
     } finally {
       setBusy(false);
     }
@@ -149,7 +219,7 @@ export default function AdminBillingPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `coax-export-${clinic.id}.json`;
+      link.download = `coax-export-${clinic.slug}.json`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -175,6 +245,9 @@ export default function AdminBillingPage() {
         }
         if (json.data?.subscription) {
           setSub(json.data.subscription);
+        }
+        if (Array.isArray(json.data?.payments)) {
+          setPayments(json.data.payments);
         }
       })
       .catch(() => setError("Unable to load billing status."))
@@ -237,7 +310,34 @@ export default function AdminBillingPage() {
               onStartTrial={handleStartTrial}
               onStartPaidCheckout={handleStartPaidCheckout}
               onUpgradeClinicSize={handleUpgradeClinicSize}
+              onClearPendingUpgrade={handleClearPendingUpgrade}
             />
+            {sub && sub.status !== "cancelled" && (
+              <div className="mt-6 border-t border-coax-border pt-4">
+                <h3 className="text-sm font-semibold text-coax-text">
+                  Cancel subscription
+                </h3>
+                {sub.cancel_at_period_end ? (
+                  <p className="mt-1 text-xs text-coax-muted">
+                    Cancellation is scheduled at the end of your current billing period. Your clinic data remains retained and exportable for 30 days after expiry.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 text-xs leading-relaxed text-coax-muted">
+                      Keep full access through the end of your current billing period with no mid-cycle refund. Renew anytime to keep your clinic active.
+                    </p>
+                    <Button
+                      variant="outline"
+                      className="mt-3"
+                      disabled={busy}
+                      onClick={() => void handleCancelSubscription()}
+                    >
+                      Cancel at period end
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
             <div className="mt-6 border-t border-coax-border pt-4">
               <h3 className="text-sm font-semibold text-coax-text">
                 Clinic data export
@@ -257,6 +357,57 @@ export default function AdminBillingPage() {
               </Button>
             </div>
           </>
+        )}
+      </Card>
+
+      <Card title="Payment History">
+        {loading ? (
+          <p className="text-sm text-coax-subtle">Loading payment history…</p>
+        ) : payments.length === 0 ? (
+          <p className="text-sm text-coax-muted">
+            No completed payments recorded yet.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-coax-border text-xs text-coax-subtle">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">Date</th>
+                  <th className="py-2 pr-4 font-medium">Type</th>
+                  <th className="py-2 pr-4 font-medium">Plan</th>
+                  <th className="py-2 pr-4 font-medium">Amount</th>
+                  <th className="py-2 pr-4 font-medium">Status</th>
+                  <th className="py-2 font-medium">Payment ID</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-coax-border">
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2 pr-4 text-xs text-coax-muted">
+                      {new Date(p.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="py-2 pr-4 capitalize">{p.kind}</td>
+                    <td className="py-2 pr-4">
+                      {p.plan_type === "six_month" ? "6-month" : "1-month"} ·{" "}
+                      {p.clinic_limit} clinic{p.clinic_limit > 1 ? "s" : ""}
+                    </td>
+                    <td className="py-2 pr-4 tabular-nums">
+                      ${(p.amount_cents / 100).toFixed(2)} {p.currency}
+                    </td>
+                    <td className="py-2 pr-4">
+                      <StatusBadge
+                        label={p.status}
+                        tone={p.status === "paid" ? "success" : "warning"}
+                      />
+                    </td>
+                    <td className="py-2 font-mono text-xs text-coax-subtle">
+                      {p.razorpay_payment_id}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 

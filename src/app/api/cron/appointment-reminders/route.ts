@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env";
+import { unwrapRelation } from "@/lib/supabase/relations";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
 import { formatClinicDateTimeLabel } from "@/lib/time/clinic-time";
@@ -43,15 +44,9 @@ export async function GET(request: NextRequest) {
 
     let sentCount = 0;
     for (const appt of dueAppointments ?? []) {
-      const patient = Array.isArray(appt.patients)
-        ? appt.patients[0]
-        : appt.patients;
-      const clinic = Array.isArray(appt.clinics)
-        ? appt.clinics[0]
-        : appt.clinics;
-      const treatment = Array.isArray(appt.treatments)
-        ? appt.treatments[0]
-        : appt.treatments;
+      const patient = unwrapRelation(appt.patients);
+      const clinic = unwrapRelation(appt.clinics);
+      const treatment = unwrapRelation(appt.treatments);
 
       if (!patient?.email) continue;
 

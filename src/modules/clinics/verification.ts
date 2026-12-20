@@ -24,7 +24,7 @@ export const submitClinicVerificationSchema = z.object({
 });
 
 const VERIFICATION_COLUMNS =
-  "id, verification_status, legal_business_name, registration_number, verification_submitted_at, verification_reviewed_at, verification_notes";
+  "id, verification_status, legal_business_name, registration_number, verification_submitted_at, verification_reviewed_at, verification_notes, verification_applicant_notes";
 
 /** Reads the clinic's own verification status (owner/manager only). */
 export async function getClinicVerificationState(clinicId: string) {
@@ -88,7 +88,7 @@ export async function submitClinicVerification(
       verification_submitted_at: new Date().toISOString(),
       verification_reviewed_at: null,
       verification_reviewed_by: null,
-      verification_notes: parsed.notes ?? null,
+      verification_applicant_notes: parsed.notes ?? null,
     })
     .eq("id", clinicId)
     .is("deleted_at", null)

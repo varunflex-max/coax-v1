@@ -8,8 +8,10 @@ import { getPlanPriceUsd, MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
 export interface ActiveSubscriptionSummary {
   plan_type: string;
   clinic_limit: number;
+  pending_clinic_limit?: number | null;
   status: string;
   trial_ends_at?: string | null;
+  current_period_end?: string | null;
 }
 
 const CLINIC_COUNTS = [1, 2, 3, 4, 5];
@@ -21,6 +23,7 @@ export function SubscriptionOptions({
   onStartTrial,
   onStartPaidCheckout,
   onUpgradeClinicSize,
+  onClearPendingUpgrade,
 }: {
   subscription: ActiveSubscriptionSummary | null;
   canAct: boolean;
@@ -31,6 +34,7 @@ export function SubscriptionOptions({
     clinicLimit: number,
   ) => Promise<void> | void;
   onUpgradeClinicSize?: (requestedClinicLimit: number) => Promise<void> | void;
+  onClearPendingUpgrade?: () => Promise<void> | void;
 }) {
   const [paidPlanType, setPaidPlanType] = React.useState<
     "monthly" | "six_month"
@@ -73,11 +77,34 @@ export function SubscriptionOptions({
               }
             />
           </div>
-          {subscription.trial_ends_at && (
+          {subscription.plan_type === "trial" && subscription.trial_ends_at && (
             <p className="mt-1 text-xs text-coax-muted">
               Trial ends{" "}
               {new Date(subscription.trial_ends_at).toLocaleDateString()}
             </p>
+          )}
+          {subscription.plan_type !== "trial" && subscription.current_period_end && (
+            <p className="mt-1 text-xs text-coax-muted">
+              Current period ends{" "}
+              {new Date(subscription.current_period_end).toLocaleDateString()}
+            </p>
+          )}
+          {subscription.pending_clinic_limit != null && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-coax-border bg-coax-surface px-2.5 py-1.5 text-xs text-coax-muted">
+              <span>
+                Pending tier upgrade to {subscription.pending_clinic_limit} clinics.
+              </span>
+              {onClearPendingUpgrade && (
+                <button
+                  type="button"
+                  disabled={!canAct || busy}
+                  onClick={() => void onClearPendingUpgrade()}
+                  className="font-medium text-coax-primary underline hover:no-underline disabled:opacity-50"
+                >
+                  Cancel pending upgrade
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -150,9 +177,9 @@ export function SubscriptionOptions({
                   type="button"
                   aria-pressed={paidPlanType === value}
                   onClick={() => setPaidPlanType(value)}
-                  className={`h-11 whitespace-nowrap rounded-md border px-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
+                  className={`h-11 whitespace-nowrap rounded-full border px-2 text-xs font-semibold transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
                     paidPlanType === value
-                      ? "border-coax-primary bg-coax-primary text-white"
+                      ? "border-coax-primary bg-coax-primary text-white shadow-xs"
                       : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
                   }`}
                 >
@@ -174,9 +201,9 @@ export function SubscriptionOptions({
                   aria-pressed={clinicLimit === count}
                   aria-label={`${count} clinic${count > 1 ? "s" : ""}`}
                   onClick={() => setClinicLimit(count)}
-                  className={`h-11 rounded-md border text-xs font-medium tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
+                  className={`h-11 rounded-full border text-xs font-semibold tabular-nums transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 ${
                     clinicLimit === count
-                      ? "border-coax-primary bg-coax-primary text-white"
+                      ? "border-coax-primary bg-coax-primary text-white shadow-xs"
                       : "border-coax-border-input bg-coax-surface text-coax-muted hover:bg-coax-bg"
                   }`}
                 >

@@ -36,7 +36,16 @@ export const updatePatientDraftSchema = upsertPatientSchema.partial().extend({
 
 export { OptimisticConflictError };
 
+// Best-effort per-isolate replay cache for draftId retries (non-persistent across Workers isolates).
 const appliedPatientDrafts = new Map<string, Record<string, unknown>>();
+
+function cachePatientDraft(key: string, value: Record<string, unknown>) {
+  if (appliedPatientDrafts.size >= 500) {
+    const oldest = appliedPatientDrafts.keys().next().value;
+    if (oldest !== undefined) appliedPatientDrafts.delete(oldest);
+  }
+  appliedPatientDrafts.set(key, value);
+}
 
 interface ClinicPatientRow {
   id: string;
@@ -230,8 +239,7 @@ export async function updateClinicPatient(
   }
 
   if (parsed.draftId) {
-    if (appliedPatientDrafts.size >= 500) appliedPatientDrafts.clear();
-    appliedPatientDrafts.set(
+    cachePatientDraft(
       `${clinicId}:${patientId}:${parsed.draftId}`,
       updated as Record<string, unknown>,
     );

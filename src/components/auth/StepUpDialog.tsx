@@ -27,6 +27,52 @@ export function StepUpDialog({
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const restoreFocusRef = React.useRef<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    restoreFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const focusTimer = window.setTimeout(() => {
+      panelRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    }, 0);
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        e.preventDefault();
+        onCancel();
+        return;
+      }
+      if (e.key !== "Tab") return;
+
+      const focusables = panelRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusables || focusables.length === 0) return;
+
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", handleKeyDown);
+      restoreFocusRef.current?.focus?.();
+    };
+  }, [open, busy, onCancel]);
 
   if (!open) return null;
 
@@ -63,10 +109,13 @@ export function StepUpDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="step-up-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      className="animate-coax-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-coax-overlay p-4 backdrop-blur-[2px]"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
     >
-      <div className="w-full max-w-md">
-        <Card title={title} description={description}>
+      <div ref={panelRef} className="animate-coax-scale-in w-full max-w-md">
+        <Card title={title} titleId="step-up-title" description={description}>
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && <Alert tone="danger">{error}</Alert>}
             <Input

@@ -1,4 +1,4 @@
-import { sendTransactionalEmail } from "@/lib/brevo/client";
+import { sendTransactionalEmail } from "@/lib/resend/client";
 import { withBoundedRetry } from "@/server/logging/api-logger";
 
 export interface EmailDeliveryStatus {

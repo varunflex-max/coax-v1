@@ -7,6 +7,7 @@ import {
   updateManualClinicalVisit,
 } from "@/modules/clinical-records/service";
 import { toErrorResponse } from "@/server/errors/app-error";
+import { assertSameOrigin } from "@/server/http/request";
 
 export async function GET(
   request: NextRequest,
@@ -35,6 +36,7 @@ export async function POST(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();
@@ -53,6 +55,7 @@ export async function PATCH(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    assertSameOrigin(request);
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();

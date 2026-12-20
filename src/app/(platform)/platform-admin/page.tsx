@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Alert, Card } from "@/components/ui/Primitives";
 import type { PlatformClinicRow } from "@/modules/contracts";
+import { unwrapRelation } from "@/lib/supabase/relations";
 import { listPlatformClinics } from "@/modules/platform-admin/service";
 import { getOptionalUser } from "@/server/auth/session";
 import { requirePlatformAdmin } from "@/server/authorization/rbac";
@@ -48,10 +49,8 @@ export default async function PlatformAdminPage() {
         | { plan_type?: string; clinic_limit?: number }
         | { plan_type?: string; clinic_limit?: number }[];
     }) => {
-      const profile = Array.isArray(c.profiles) ? c.profiles[0] : c.profiles;
-      const sub = Array.isArray(c.subscriptions)
-        ? c.subscriptions[0]
-        : c.subscriptions;
+      const profile = unwrapRelation(c.profiles);
+      const sub = unwrapRelation(c.subscriptions);
       return {
         id: c.id,
         clinicName: c.name,

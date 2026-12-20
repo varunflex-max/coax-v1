@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EmailProviderRetryableError,
   sendTransactionalEmail,
-} from "@/lib/brevo/client";
+} from "@/lib/resend/client";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
 
 const ENV_KEYS = [
-  "BREVO_API_KEY",
-  "BREVO_FROM_EMAIL",
-  "BREVO_FROM_NAME",
+  "RESEND_API_KEY",
+  "RESEND_FROM_EMAIL",
+  "RESEND_FROM_NAME",
 ] as const;
 
 let savedEnv: Record<string, string | undefined> = {};
@@ -17,9 +17,9 @@ beforeEach(() => {
   savedEnv = Object.fromEntries(
     ENV_KEYS.map((key) => [key, process.env[key]]),
   );
-  process.env.BREVO_API_KEY = "test-brevo-api-key";
-  process.env.BREVO_FROM_EMAIL = "no-reply@example.com";
-  process.env.BREVO_FROM_NAME = "COAX Test";
+  process.env.RESEND_API_KEY = "test-resend-api-key";
+  process.env.RESEND_FROM_EMAIL = "no-reply@example.com";
+  process.env.RESEND_FROM_NAME = "COAX Test";
 });
 
 afterEach(() => {
@@ -33,9 +33,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Brevo transactional email adapter", () => {
+describe("Resend transactional email adapter", () => {
   it("skips cleanly when the API key is not configured", async () => {
-    delete process.env.BREVO_API_KEY;
+    delete process.env.RESEND_API_KEY;
 
     const result = await sendTransactionalEmail({
       to: "patient@example.com",
@@ -47,10 +47,10 @@ describe("Brevo transactional email adapter", () => {
     expect(result.reason).toContain("not configured");
   });
 
-  it("posts the expected payload and maps messageId to id", async () => {
+  it("posts the expected payload and maps id", async () => {
     const fetchMock = vi.fn(async () =>
-      new Response(JSON.stringify({ messageId: "brevo-msg-1" }), {
-        status: 201,
+      new Response(JSON.stringify({ id: "resend-msg-1" }), {
+        status: 200,
         headers: { "content-type": "application/json" },
       }),
     );
@@ -63,36 +63,30 @@ describe("Brevo transactional email adapter", () => {
       text: "Hello",
     });
 
-    expect(result).toEqual({ sent: true, id: "brevo-msg-1" });
+    expect(result).toEqual({ sent: true, id: "resend-msg-1" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [
       string,
       RequestInit,
     ];
-    expect(url).toBe("https://api.brevo.com/v3/smtp/email");
+    expect(url).toBe("https://api.resend.com/emails");
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({
-      "api-key": "test-brevo-api-key",
+      authorization: "Bearer test-resend-api-key",
       "content-type": "application/json",
     });
     const body = JSON.parse(String(init.body)) as {
-      sender: { email: string; name: string };
-      to: { email: string }[];
+      from: string;
+      to: string[];
       subject: string;
-      htmlContent: string;
-      textContent?: string;
+      html: string;
+      text?: string;
     };
-    expect(body.sender).toEqual({
-      email: "no-reply@example.com",
-      name: "COAX Test",
-    });
-    expect(body.to).toEqual([
-      { email: "patient@example.com" },
-      { email: "second@example.com" },
-    ]);
+    expect(body.from).toBe("COAX Test <no-reply@example.com>");
+    expect(body.to).toEqual(["patient@example.com", "second@example.com"]);
     expect(body.subject).toBe("Appointment Injected");
-    expect(body.htmlContent).toBe("<p>Hello</p>");
-    expect(body.textContent).toBe("Hello");
+    expect(body.html).toBe("<p>Hello</p>");
+    expect(body.text).toBe("Hello");
   });
 
   it("returns a safe permanent failure for 4xx responses without retrying", async () => {
@@ -111,7 +105,7 @@ describe("Brevo transactional email adapter", () => {
 
     expect(result.sent).toBe(false);
     expect(result.reason).toContain("HTTP 401");
-    expect(result.reason).not.toContain("test-brevo-api-key");
+    expect(result.reason).not.toContain("test-resend-api-key");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -133,8 +127,8 @@ describe("Brevo transactional email adapter", () => {
     fetchMock
       .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ messageId: "brevo-msg-2" }), {
-          status: 201,
+        new Response(JSON.stringify({ id: "resend-msg-2" }), {
+          status: 200,
         }),
       );
 
@@ -149,6 +143,6 @@ describe("Brevo transactional email adapter", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(status.status).toBe("accepted");
-    expect(status.providerId).toBe("brevo-msg-2");
+    expect(status.providerId).toBe("resend-msg-2");
   });
 });

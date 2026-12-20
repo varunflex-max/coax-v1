@@ -7,20 +7,25 @@ export default function GlobalError({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 p-6 text-center">
-      <h2 className="text-lg font-semibold text-coax-text">
-        Something went wrong
-      </h2>
-      <p className="max-w-md text-sm text-coax-muted">
-        An unexpected error occurred. Please try again.
-      </p>
-      <button
-        type="button"
-        onClick={() => reset()}
-        className="rounded-md bg-coax-primary px-4 py-2 text-sm font-medium text-white hover:bg-coax-primary-hover"
-      >
-        Try again
-      </button>
+    <div className="coax-hero-backdrop flex min-h-screen flex-col items-center justify-center px-6 py-16 text-center">
+      <div className="animate-coax-scale-in max-w-md rounded-3xl border border-coax-border bg-coax-surface p-8 shadow-[var(--coax-shadow-float)]">
+        <span className="inline-flex rounded-full bg-coax-danger-bg px-3 py-1 text-xs font-semibold text-coax-danger">
+          Error
+        </span>
+        <h2 className="mt-4 text-xl font-bold tracking-tight text-coax-text">
+          Something went wrong
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-coax-muted">
+          An unexpected error occurred. Please try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => reset()}
+          className="mt-6 inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-coax-primary px-6 text-sm font-semibold text-white shadow-xs transition-[background-color,transform] duration-150 hover:bg-coax-primary-hover active:scale-[0.98]"
+        >
+          Try again
+        </button>
+      </div>
     </div>
   );
 }

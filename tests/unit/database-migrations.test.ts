@@ -26,7 +26,29 @@ describe("Stage 8 database migrations & RLS security", () => {
       "0008_storage_buckets_and_policies.sql",
       "0009_profiles_co_member_read.sql",
       "0010_security_hardening_and_verification_layers.sql",
+      "0011_audit_security_improvements.sql",
+      "0012_clinical_visit_draft_id.sql",
+      "0013_payments_and_cancellation.sql",
     ]);
+  });
+
+  it("hardens profile privilege escalation, clinic column reads, and account deletion in 0011", () => {
+    const sql = readMigration("0011_audit_security_improvements.sql");
+
+    // SEC-001: prevent self-escalation to platform admin
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.guard_profile_sensitive_columns()");
+    expect(sql).toContain("NEW.is_platform_admin IS DISTINCT FROM OLD.is_platform_admin");
+    expect(sql).toContain("REVOKE UPDATE (is_platform_admin) ON public.profiles FROM anon, authenticated;");
+
+    // SEC-002: restrict anon clinic reads to public columns only + owner read
+    expect(sql).toContain("FOR SELECT TO anon");
+    expect(sql).toContain("REVOKE SELECT ON public.clinics FROM anon;");
+    expect(sql).toContain("CREATE POLICY clinics_owner_read ON public.clinics");
+
+    // SEC-006: allow FK cascade/set-null on profile deletion while staying append-only
+    expect(sql).toContain("ON DELETE SET NULL");
+    expect(sql).toContain("pg_trigger_depth() > 1");
+    expect(sql).toContain("verification_applicant_notes");
   });
 
   it("hardens SECURITY DEFINER RPCs, consent/verification tables, and RLS in 0010", () => {

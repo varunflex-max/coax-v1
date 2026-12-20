@@ -2,38 +2,93 @@ import * as React from "react";
 
 export function Card({
   title,
+  titleId,
   description,
   actions,
+  interactive = false,
   children,
   className = "",
 }: {
   title?: string;
+  titleId?: string;
   description?: string;
   actions?: React.ReactNode;
+  interactive?: boolean;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <section
-      className={`rounded-lg border border-coax-border bg-coax-surface p-5 shadow-sm ${className}`}
+      className={`rounded-2xl border border-coax-border bg-coax-surface p-5 sm:p-6 ${
+        interactive ? "coax-card-interactive" : "coax-card-shadow"
+      } ${className}`}
     >
       {(title || description || actions) && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             {title && (
-              <h2 className="text-base font-semibold text-coax-text">
+              <h2
+                id={titleId}
+                className="text-base font-semibold tracking-tight text-coax-text"
+              >
                 {title}
               </h2>
             )}
             {description && (
-              <p className="mt-0.5 text-sm text-coax-muted">{description}</p>
+              <p className="mt-0.5 text-sm leading-relaxed text-coax-muted">
+                {description}
+              </p>
             )}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>
       )}
       {children}
     </section>
+  );
+}
+
+export function PageHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  className = "",
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex flex-wrap items-end justify-between gap-4 ${className}`}
+    >
+      <div className="min-w-0">
+        {eyebrow && (
+          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-coax-text sm:text-[1.75rem]">
+          {title}
+        </h1>
+        {description && (
+          <p className="mt-1 max-w-2xl text-sm text-coax-muted">{description}</p>
+        )}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export function Skeleton({ className = "" }: { className?: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`coax-skeleton rounded-xl ${className}`}
+    />
   );
 }
 
@@ -45,15 +100,11 @@ export type BadgeTone =
   | "info";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral:
-    "bg-coax-surface text-coax-muted border border-coax-border",
-  success:
-    "bg-coax-success-bg text-coax-success border border-coax-success-border",
-  warning:
-    "bg-coax-warning-bg text-coax-warning border border-coax-warning-border",
-  danger:
-    "bg-coax-danger-bg text-coax-danger border border-coax-danger-border",
-  info: "bg-coax-info-bg text-coax-info border border-coax-info-border",
+  neutral: "bg-coax-surface-muted text-coax-muted border-coax-border",
+  success: "bg-coax-success-bg text-coax-success border-coax-success-border",
+  warning: "bg-coax-warning-bg text-coax-warning border-coax-warning-border",
+  danger: "bg-coax-danger-bg text-coax-danger border-coax-danger-border",
+  info: "bg-coax-info-bg text-coax-info border-coax-info-border",
 };
 
 export function StatusBadge({
@@ -65,9 +116,9 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${TONE_CLASSES[tone]}`}
     >
-      <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
+      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
       {label}
     </span>
   );
@@ -89,13 +140,56 @@ export function Alert({
     danger: "border-coax-danger-border bg-coax-danger-bg text-coax-danger",
   }[tone];
 
+  const iconPath = {
+    info: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 16v-4M12 8h.01" />
+      </>
+    ),
+    success: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M8.5 12.5l2.5 2.5 4.5-5" />
+      </>
+    ),
+    warning: (
+      <>
+        <path d="M12 3L2 20h20L12 3z" />
+        <path d="M12 9v4M12 16.5h.01" />
+      </>
+    ),
+    danger: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 8v4M12 16h.01" />
+      </>
+    ),
+  }[tone];
+
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={`rounded-lg border p-4 text-sm ${styles}`}
+      className={`animate-coax-fade-in flex items-start gap-3 rounded-2xl border p-4 text-sm ${styles}`}
     >
-      {title && <p className="font-semibold">{title}</p>}
-      <div className={title ? "mt-1" : ""}>{children}</div>
+      <svg
+        aria-hidden="true"
+        className="mt-0.5 h-4 w-4 shrink-0"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {iconPath}
+      </svg>
+      <div className="min-w-0 flex-1">
+        {title && <p className="font-semibold leading-snug">{title}</p>}
+        <div className={title ? "mt-1 leading-relaxed" : "leading-relaxed"}>
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
@@ -110,10 +204,10 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-coax-border bg-coax-bg px-6 py-10 text-center">
+    <div className="animate-coax-fade-in flex flex-col items-center justify-center rounded-2xl border border-dashed border-coax-border-strong bg-coax-surface px-6 py-12 text-center">
       <div
         aria-hidden="true"
-        className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-coax-primary-tint text-coax-primary"
+        className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-coax-primary-tint text-coax-primary ring-4 ring-coax-primary/5"
       >
         <svg
           width="20"
@@ -130,8 +224,10 @@ export function EmptyState({
         </svg>
       </div>
       <p className="text-sm font-semibold text-coax-text">{title}</p>
-      <p className="mt-1 max-w-md text-sm text-coax-muted">{description}</p>
-      {action && <div className="mt-4">{action}</div>}
+      <p className="mt-1 max-w-md text-sm leading-relaxed text-coax-muted">
+        {description}
+      </p>
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
