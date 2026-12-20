@@ -88,7 +88,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="animate-coax-fade-in fixed inset-0 z-50 flex items-center justify-center bg-coax-overlay p-4 backdrop-blur-[2px]"
+      className="animate-coax-fade-in fixed inset-0 z-50 flex items-center justify-center bg-coax-overlay p-4 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -100,7 +100,7 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
         tabIndex={-1}
-        className="animate-coax-scale-in w-full max-w-md rounded-2xl border border-coax-border bg-coax-surface p-6 shadow-[var(--coax-shadow-modal)] focus:outline-none"
+        className="coax-glass-modal animate-coax-scale-in w-full max-w-md rounded-3xl border p-6 focus:outline-none"
       >
         <h2
           id="confirm-dialog-title"

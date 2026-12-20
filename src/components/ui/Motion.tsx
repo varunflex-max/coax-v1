@@ -9,10 +9,12 @@ import * as React from "react";
 export function ScrollReveal({
   children,
   delayMs = 0,
+  layer = 2,
   className = "",
 }: {
   children: React.ReactNode;
   delayMs?: number;
+  layer?: 1 | 2 | 3;
   className?: string;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -41,21 +43,56 @@ export function ScrollReveal({
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -32px 0px" },
+      { threshold: 0.1, rootMargin: "0px 0px -28px 0px" },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
+  const layerDelay = layer === 1 ? 0 : layer === 2 ? 40 : 90;
+  const totalDelay = delayMs + layerDelay;
+
   return (
     <div
       ref={ref}
       data-visible={visible ? "true" : "false"}
       className={`coax-reveal ${className}`}
-      style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
+      style={totalDelay > 0 ? { transitionDelay: `${totalDelay}ms` } : undefined}
     >
       {children}
+    </div>
+  );
+}
+
+/**
+ * AmbientTealWash — strictly non-text background light wash with soft
+ * deep forest-teal motion blur behind panels. Pointer-events disabled and
+ * automatically suppressed for `prefers-reduced-motion`.
+ */
+export function AmbientTealWash({
+  variant = "hero",
+}: {
+  variant?: "hero" | "section";
+}) {
+  if (variant === "section") {
+    return (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div className="coax-ambient-orb-sage absolute -top-24 right-[-6rem] h-[24rem] w-[24rem] rounded-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <div className="coax-ambient-orb absolute -top-28 right-[4%] h-[30rem] w-[30rem] rounded-full sm:h-[36rem] sm:w-[36rem]" />
+      <div className="coax-ambient-orb-sage absolute top-[32%] -left-24 h-[22rem] w-[22rem] rounded-full sm:h-[28rem] sm:w-[28rem]" />
     </div>
   );
 }
@@ -66,7 +103,7 @@ export function ScrollReveal({
  */
 export function AnimatedNumber({
   value,
-  durationMs = 520,
+  durationMs = 760,
   prefix = "",
   suffix = "",
   className = "",
@@ -100,7 +137,6 @@ export function AnimatedNumber({
     function tick(now: number) {
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / durationMs);
-      // Expo ease-out curve matching --motion-ease-expo
       const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
       const next = Math.round(startValue + (target - startValue) * eased);
       setDisplay(next);
@@ -155,7 +191,7 @@ export function MotionProgressBar({
       className={`h-2 w-full overflow-hidden rounded-full bg-coax-surface-muted ${className}`}
     >
       <div
-        className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-out motion-reduce:transition-none ${colorClass}`}
+        className={`h-full w-full origin-left rounded-full transition-transform duration-700 ease-[cubic-bezier(0.19,1,0.22,1)] motion-reduce:transition-none ${colorClass}`}
         style={{ transform: `scaleX(${clamped / 100})` }}
       />
     </div>

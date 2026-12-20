@@ -1,85 +1,119 @@
 @import "tailwindcss";
 
 :root {
-  /* Brand */
-  --coax-primary: #0f766e;
-  --coax-primary-hover: #115e59;
-  --coax-primary-deep: #0b4f4a;
-  --coax-primary-tint: #f0fdfa;
-  --coax-primary-soft: #ccfbf1;
-  --coax-secondary: #0369a1;
-  --coax-secondary-hover: #075985;
-  --coax-secondary-tint: #f0f9ff;
+  /*
+   * COAX V1 — Deep Forest Teal (#173D38) + Muted Sage + Warm Ivory
+   * Experimental Editorial Typography: Bricolage Grotesque + Instrument Serif + Manrope
+   */
 
-  /* Surfaces & neutrals */
-  --coax-bg: #f8fafc;
-  --coax-bg-subtle: #f1f5f9;
+  /* Signature Dark Brand — Deep Forest Teal */
+  --coax-primary: #173d38;
+  --coax-primary-hover: #214a43;
+  --coax-primary-deep: #102b27;
+  --coax-primary-soft-surface: #214a43;
+  --coax-primary-tint: #eef2f0;
+  --coax-primary-soft: #dce5e1;
+
+  /* Muted Sage accent (active nav, subtle highlights) */
+  --coax-sage: #9cb4ab;
+  --coax-sage-soft: rgba(156, 180, 171, 0.2);
+  --coax-sage-border: rgba(156, 180, 171, 0.34);
+
+  /* Secondary deep neutral */
+  --coax-secondary: #2b3835;
+  --coax-secondary-hover: #1d2725;
+  --coax-secondary-tint: #eff1ef;
+
+  /* Deep Warm Linen Workspace — 2 shades darker so crisp white cards & glass pop */
+  --coax-bg: #e1ddd4;
+  --coax-bg-subtle: #d6d1c6;
   --coax-surface: #ffffff;
-  --coax-surface-muted: #f1f5f9;
-  --coax-surface-elevated: rgba(255, 255, 255, 0.88);
-  --coax-border: #e2e8f0;
-  --coax-border-strong: #cbd5e1;
-  --coax-border-input: #cbd5e1;
-  --coax-text: #0f172a;
-  --coax-text-muted: #475569;
-  --coax-text-subtle: #64748b;
-  --coax-disabled: #f1f5f9;
+  --coax-surface-muted: #edeae2;
 
-  /* Semantic status (foreground, background, border) */
-  --coax-success: #047857;
-  --coax-success-bg: #ecfdf5;
-  --coax-success-border: #a7f3d0;
-  --coax-warning: #b45309;
-  --coax-warning-bg: #fffbeb;
-  --coax-warning-border: #fde68a;
-  --coax-danger: #be123c;
-  --coax-danger-hover: #9f1239;
-  --coax-danger-bg: #fff1f2;
-  --coax-danger-border: #fecdd3;
-  --coax-info: #0369a1;
-  --coax-info-bg: #f0f9ff;
-  --coax-info-border: #bae6fd;
+  /* Selective Glassmorphism surfaces */
+  --coax-glass-nav: rgba(250, 248, 243, 0.82);
+  --coax-glass-sidebar: rgba(23, 61, 56, 0.94);
+  --coax-glass-modal: rgba(255, 255, 255, 0.9);
 
-  --coax-overlay: rgba(15, 23, 42, 0.45);
-  --coax-scrim: rgba(15, 23, 42, 0.36);
+  /* Hairline borders */
+  --coax-border: #d2ccc0;
+  --coax-border-strong: #bcb5a6;
+  --coax-border-input: #c6bfb2;
 
-  /* Elevation shadows (docs/ui-ux/design-tokens.json + optical depth) */
-  --coax-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.02);
-  --coax-shadow-card-hover: 0 14px 30px -10px rgba(15, 23, 42, 0.1), 0 4px 10px -4px rgba(15, 23, 42, 0.05);
-  --coax-shadow-float: 0 18px 42px -12px rgba(15, 23, 42, 0.12), 0 4px 14px -4px rgba(15, 23, 42, 0.06);
-  --coax-shadow-popover: 0 6px 20px -4px rgba(15, 23, 42, 0.1), 0 2px 6px -2px rgba(15, 23, 42, 0.05);
-  --coax-shadow-modal: 0 24px 48px -12px rgba(15, 23, 42, 0.16), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
-  --coax-shadow-pill: 0 4px 18px -4px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  /* Typography colors — crisp contrast (WCAG 2.2 AA+) */
+  --coax-text: #141c1a;
+  --coax-text-muted: #46504d;
+  --coax-text-subtle: #606b67;
+  --coax-on-dark: #f4f3ee;
+  --coax-on-dark-muted: rgba(244, 243, 238, 0.72);
+  --coax-disabled: #eceae4;
+
+  /* Muted semantic statuses (clinical safety preserved) */
+  --coax-success: #16503a;
+  --coax-success-bg: #eff5f1;
+  --coax-success-border: #c5d9ce;
+  --coax-warning: #7c4a0d;
+  --coax-warning-bg: #f9f4ea;
+  --coax-warning-border: #e2d3b1;
+  --coax-danger: #7f1535;
+  --coax-danger-hover: #65102a;
+  --coax-danger-bg: #f9eef1;
+  --coax-danger-border: #e1c3cc;
+  --coax-info: #263a45;
+  --coax-info-bg: #eef2f4;
+  --coax-info-border: #c9d3d9;
+
+  --coax-overlay: rgba(16, 43, 39, 0.44);
+  --coax-scrim: rgba(16, 43, 39, 0.36);
+
+  /* Soft architectural shadows */
+  --coax-shadow-card:
+    0 1px 2px rgba(20, 28, 26, 0.04),
+    0 6px 18px -12px rgba(20, 28, 26, 0.08);
+  --coax-shadow-card-hover:
+    0 14px 32px -14px rgba(20, 28, 26, 0.12),
+    0 3px 8px -3px rgba(20, 28, 26, 0.05);
+  --coax-shadow-float:
+    0 24px 52px -18px rgba(16, 43, 39, 0.2),
+    0 6px 16px -6px rgba(16, 43, 39, 0.08);
+  --coax-shadow-popover:
+    0 10px 26px -8px rgba(20, 28, 26, 0.14),
+    0 2px 6px -2px rgba(20, 28, 26, 0.06);
+  --coax-shadow-modal:
+    0 1px 0 0 rgba(255, 255, 255, 0.75) inset,
+    0 28px 64px -18px rgba(16, 43, 39, 0.26),
+    0 8px 22px -8px rgba(16, 43, 39, 0.1);
+  --coax-shadow-pill:
+    0 1px 0 0 rgba(255, 255, 255, 0.85) inset,
+    0 8px 26px -10px rgba(20, 28, 26, 0.11),
+    0 1px 3px rgba(20, 28, 26, 0.04);
 
   /* Tenant-customizable brand token */
-  --clinic-primary: #0f766e;
+  --clinic-primary: #173d38;
 
-  /* Motion tokens — GPU-composited only (transform, opacity) */
-  --motion-instant: 120ms;
-  --motion-fast: 160ms;
-  --motion-base: 240ms;
-  --motion-panel: 340ms;
-  --motion-reveal: 560ms;
-  --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
-  --motion-ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Fluid, unhurried motion tokens */
+  --motion-instant: 180ms;
+  --motion-fast: 260ms;
+  --motion-base: 380ms;
+  --motion-panel: 520ms;
+  --motion-reveal: 820ms;
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --motion-ease-smooth: cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-/*
- * Expose the approved token set (docs/ui-ux/07, 09) as Tailwind theme
- * utilities: bg-coax-surface, text-coax-text, border-coax-border,
- * ring-coax-primary, bg-coax-success-bg, etc.
- */
 @theme inline {
   --color-coax-primary: var(--coax-primary);
   --color-coax-primary-hover: var(--coax-primary-hover);
   --color-coax-primary-deep: var(--coax-primary-deep);
   --color-coax-primary-tint: var(--coax-primary-tint);
   --color-coax-primary-soft: var(--coax-primary-soft);
+  --color-coax-sage: var(--coax-sage);
   --color-coax-secondary: var(--coax-secondary);
   --color-coax-secondary-hover: var(--coax-secondary-hover);
   --color-coax-secondary-tint: var(--coax-secondary-tint);
   --color-coax-bg: var(--coax-bg);
+  --color-coax-bg-subtle: var(--coax-bg-subtle);
   --color-coax-surface: var(--coax-surface);
   --color-coax-surface-muted: var(--coax-surface-muted);
   --color-coax-border: var(--coax-border);
@@ -104,6 +138,10 @@
   --color-coax-info-border: var(--coax-info-border);
   --color-coax-overlay: var(--coax-overlay);
   --color-coax-scrim: var(--coax-scrim);
+
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), var(--font-sans), ui-sans-serif, sans-serif;
+  --font-serif: var(--font-serif), Georgia, serif;
 }
 
 html {
@@ -122,40 +160,87 @@ body {
   color: var(--coax-primary-deep);
 }
 
-/* Calm atmospheric sky-teal wash + subtle architectural grid (Solma + BioIdea inspired) */
+/* Expressive editorial typography helpers */
+.font-display {
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, sans-serif;
+}
+
+.font-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.coax-outline-word {
+  color: transparent;
+  -webkit-text-stroke: 1.2px rgba(23, 61, 56, 0.22);
+}
+
+/* Warm ivory hero surface with delicate architectural hairline grid */
 .coax-hero-backdrop {
-  background-color: var(--coax-surface);
+  background-color: var(--coax-bg);
   background-image:
-    radial-gradient(64rem 32rem at 86% -8%, color-mix(in srgb, var(--coax-primary) 13%, transparent), transparent 64%),
-    radial-gradient(50rem 28rem at 8% -4%, color-mix(in srgb, var(--coax-secondary) 9%, transparent), transparent 62%),
-    radial-gradient(40rem 20rem at 50% 100%, color-mix(in srgb, var(--coax-primary) 5%, transparent), transparent 70%),
-    linear-gradient(to right, color-mix(in srgb, var(--coax-border) 42%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--coax-border) 42%, transparent) 1px, transparent 1px);
-  background-size: auto, auto, auto, 48px 48px, 48px 48px;
+    radial-gradient(58rem 30rem at 85% -4%, rgba(23, 61, 56, 0.065), transparent 64%),
+    linear-gradient(to right, rgba(20, 28, 26, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 28, 26, 0.04) 1px, transparent 1px);
+  background-size: auto, 64px 64px, 64px 64px;
   background-position: center top;
 }
 
-/* Soft tinted atmospheric section (for CTA / showcase surfaces) */
+/* Soft warm stone band */
 .coax-atmosphere-panel {
-  background-color: var(--coax-primary-tint);
-  background-image:
-    radial-gradient(42rem 20rem at 100% 0%, color-mix(in srgb, var(--coax-primary) 14%, transparent), transparent 65%),
-    radial-gradient(36rem 18rem at 0% 100%, color-mix(in srgb, var(--coax-secondary) 10%, transparent), transparent 65%);
+  background-color: var(--coax-bg-subtle);
 }
 
-/* Geometric dental-grid accent for dashboard greeting card (Tasky inspired) */
+/* Signature Deep Forest Teal dark accent panel (#173D38) */
+.coax-obsidian-panel {
+  background-color: var(--coax-primary);
+  background-image:
+    radial-gradient(46rem 24rem at 88% 0%, rgba(156, 180, 171, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, transparent 50%);
+  color: var(--coax-on-dark);
+}
+
+/* Clean solid greeting surface with hairline rule rhythm */
 .coax-greeting-pattern {
+  background-color: var(--coax-surface);
   background-image:
-    radial-gradient(circle at 82% 20%, color-mix(in srgb, var(--coax-primary) 12%, transparent) 0, color-mix(in srgb, var(--coax-primary) 12%, transparent) 22px, transparent 23px),
-    radial-gradient(circle at 92% 72%, color-mix(in srgb, var(--coax-secondary) 10%, transparent) 0, color-mix(in srgb, var(--coax-secondary) 10%, transparent) 30px, transparent 31px),
-    linear-gradient(135deg, color-mix(in srgb, var(--coax-primary) 5%, transparent) 0%, transparent 55%);
+    linear-gradient(to right, rgba(20, 28, 26, 0.03) 1px, transparent 1px);
+  background-size: 96px 100%;
+  background-position: right center;
 }
 
-/* Frosted elevated glass surface */
+/* Selective Glassmorphism:
+ * 1. Floating Nav & Top Bars — noticeable frosted glass
+ * 2. Sidebar Rail — translucent Deep Forest Teal (93% opacity + blur)
+ * 3. Cards & Data Panels — primarily solid white for crisp clinical legibility
+ * 4. Modals & Overlays — stronger layered glassmorphism
+ */
 .coax-glass {
-  background-color: var(--coax-surface-elevated);
-  backdrop-filter: blur(14px) saturate(1.15);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  background-color: var(--coax-glass-nav);
+  backdrop-filter: blur(20px) saturate(1.18);
+  -webkit-backdrop-filter: blur(20px) saturate(1.18);
+}
+
+.coax-glass-sidebar {
+  background-color: var(--coax-glass-sidebar);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, 0.09) inset,
+    0 18px 40px -18px rgba(16, 43, 39, 0.45);
+}
+
+.coax-glass-panel {
+  background-color: var(--coax-surface);
+  box-shadow: var(--coax-shadow-card);
+}
+
+.coax-glass-modal {
+  background-color: var(--coax-glass-modal);
+  backdrop-filter: blur(26px) saturate(1.22);
+  -webkit-backdrop-filter: blur(26px) saturate(1.22);
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: var(--coax-shadow-modal);
 }
 
 .coax-pill-nav {
@@ -173,22 +258,23 @@ body {
 .coax-card-interactive {
   box-shadow: var(--coax-shadow-card);
   transition:
-    border-color var(--motion-fast) var(--motion-ease-out),
-    box-shadow var(--motion-base) var(--motion-ease-expo),
-    transform var(--motion-base) var(--motion-ease-expo);
+    border-color var(--motion-base) var(--motion-ease-smooth),
+    box-shadow var(--motion-panel) var(--motion-ease-expo),
+    transform var(--motion-panel) var(--motion-ease-expo);
 }
 
 .coax-card-interactive:hover {
   border-color: var(--coax-border-strong);
   box-shadow: var(--coax-shadow-card-hover);
-  transform: translateY(-3px);
+  transform: translateY(-2.5px);
 }
 
 .coax-card-interactive:active {
-  transform: translateY(-1px) scale(0.995);
+  transform: translateY(-1px) scale(0.996);
+  transition-duration: var(--motion-instant);
 }
 
-/* Subtle horizontal shimmer for skeleton loaders */
+/* Shimmer for skeletons */
 @keyframes coaxShimmer {
   0% {
     transform: translateX(-100%);
@@ -201,7 +287,7 @@ body {
 .coax-skeleton {
   position: relative;
   overflow: hidden;
-  background-color: var(--coax-surface-muted);
+  background-color: var(--coax-bg-subtle);
 }
 
 .coax-skeleton::after {
@@ -211,21 +297,146 @@ body {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(255, 255, 255, 0.72),
+    rgba(255, 255, 255, 0.62),
     transparent
   );
-  animation: coaxShimmer 1.4s var(--motion-ease-out) infinite;
+  animation: coaxShimmer 1.8s var(--motion-ease-out) infinite;
 }
 
-/* Core entrance keyframes — GPU-only (transform + opacity) */
-@keyframes coaxFadeUp {
+/*
+ * Layer-by-Layer & Panel-by-Panel Choreography System
+ * Deep-teal ambient motion blur is applied ONLY to non-text backdrop elements.
+ * All UI text, cards, and borders remain 100% razor sharp during transitions.
+ */
+@keyframes coaxAmbientSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-4%, -6%, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes coaxAmbientDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -12px, 0) scale(1.04);
+  }
+}
+
+@keyframes coaxChromeIn {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translate3d(0, -8px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes coaxPanelIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes coaxFloatCardIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes coaxRowIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Layer 0 — Deep Forest Teal ambient motion-blur glow (strictly background only) */
+.coax-ambient-orb {
+  background: radial-gradient(
+    circle at center,
+    rgba(23, 61, 56, 0.22) 0%,
+    rgba(33, 74, 67, 0.1) 42%,
+    transparent 72%
+  );
+  filter: blur(44px);
+  animation:
+    coaxAmbientSweep 900ms var(--motion-ease-expo) both,
+    coaxAmbientDrift 16s ease-in-out 900ms infinite;
+  will-change: transform, opacity;
+}
+
+.coax-ambient-orb-sage {
+  background: radial-gradient(
+    circle at center,
+    rgba(156, 180, 171, 0.28) 0%,
+    rgba(23, 61, 56, 0.08) 46%,
+    transparent 74%
+  );
+  filter: blur(48px);
+  animation:
+    coaxAmbientSweep 1100ms var(--motion-ease-expo) 120ms both,
+    coaxAmbientDrift 19s ease-in-out 1200ms infinite reverse;
+  will-change: transform, opacity;
+}
+
+/* Layer 1 — Chrome (header / topbar / sidebar anchor) */
+.coax-layer-chrome {
+  animation: coaxChromeIn 520ms var(--motion-ease-expo) both;
+}
+
+/* Layer 2 — Primary structural panel */
+.coax-layer-panel {
+  animation: coaxPanelIn 640ms var(--motion-ease-expo) both;
+}
+
+/* Layer 3 — Floating cards, metrics, and foreground elements */
+.coax-layer-card {
+  animation: coaxFloatCardIn 620ms var(--motion-ease-expo) both;
+}
+
+/* Sequential row entrance inside queues/timelines */
+.coax-layer-row {
+  animation: coaxRowIn 520ms var(--motion-ease-expo) both;
+}
+
+.coax-delay-1 { animation-delay: 80ms; }
+.coax-delay-2 { animation-delay: 160ms; }
+.coax-delay-3 { animation-delay: 240ms; }
+.coax-delay-4 { animation-delay: 320ms; }
+.coax-delay-5 { animation-delay: 400ms; }
+.coax-delay-6 { animation-delay: 480ms; }
+
+/* Fluid, unhurried entrance keyframes — GPU-only (transform + opacity) */
+@keyframes coaxFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -241,7 +452,7 @@ body {
 @keyframes coaxScaleIn {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(8px);
+    transform: scale(0.97) translateY(8px);
   }
   to {
     opacity: 1;
@@ -252,7 +463,7 @@ body {
 @keyframes coaxSlideInLeft {
   from {
     opacity: 0;
-    transform: translateX(-18px);
+    transform: translateX(-20px);
   }
   to {
     opacity: 1;
@@ -276,7 +487,7 @@ body {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-4px);
   }
 }
 
@@ -310,34 +521,34 @@ body {
 }
 
 .animate-coax-float-soft {
-  animation: coaxFloatSoft 6s ease-in-out infinite;
+  animation: coaxFloatSoft 7.5s ease-in-out infinite;
 }
 
 .animate-coax-bar-grow {
   transform-origin: bottom;
-  animation: coaxBarGrow 640ms var(--motion-ease-expo) both;
+  animation: coaxBarGrow 850ms var(--motion-ease-expo) both;
 }
 
 .coax-stagger-1 {
-  animation-delay: 60ms;
+  animation-delay: 80ms;
 }
 
 .coax-stagger-2 {
-  animation-delay: 120ms;
+  animation-delay: 160ms;
 }
 
 .coax-stagger-3 {
-  animation-delay: 180ms;
-}
-
-.coax-stagger-4 {
   animation-delay: 240ms;
 }
 
-/* Scroll-triggered reveal state (driven by Motion.tsx) */
+.coax-stagger-4 {
+  animation-delay: 320ms;
+}
+
+/* Scroll-triggered reveal */
 .coax-reveal {
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(18px);
   transition:
     opacity var(--motion-reveal) var(--motion-ease-expo),
     transform var(--motion-reveal) var(--motion-ease-expo);
@@ -350,20 +561,27 @@ body {
   will-change: auto;
 }
 
-/* Smooth arrow nudge inside interactive pill CTAs */
+/* Smooth arrow glide inside interactive pill CTAs */
 .coax-arrow-nudge svg,
 .coax-arrow-nudge [data-arrow] {
-  transition: transform var(--motion-fast) var(--motion-ease-spring);
+  transition: transform var(--motion-base) var(--motion-ease-expo);
 }
 
 .coax-arrow-nudge:hover svg,
 .coax-arrow-nudge:hover [data-arrow] {
-  transform: translateX(2px) translateY(-1px);
+  transform: translateX(2.5px) translateY(-1px);
 }
 
-/* Subtle sidebar active indicator transition */
 .coax-nav-indicator {
-  animation: coaxScaleIn var(--motion-fast) var(--motion-ease-spring) both;
+  animation: coaxScaleIn var(--motion-base) var(--motion-ease-expo) both;
+}
+
+a,
+button,
+input,
+select,
+textarea {
+  transition-timing-function: var(--motion-ease-out);
 }
 
 /* Reduced motion: zero non-essential motion, immediate readable state */
@@ -379,6 +597,12 @@ body {
   .animate-coax-slide-up,
   .animate-coax-float-soft,
   .animate-coax-bar-grow,
+  .coax-ambient-orb,
+  .coax-ambient-orb-sage,
+  .coax-layer-chrome,
+  .coax-layer-panel,
+  .coax-layer-card,
+  .coax-layer-row,
   .coax-nav-indicator {
     animation: none !important;
   }

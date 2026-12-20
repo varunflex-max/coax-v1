@@ -109,12 +109,12 @@ export function StepUpDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="step-up-title"
-      className="animate-coax-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-coax-overlay p-4 backdrop-blur-[2px]"
+      className="animate-coax-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-coax-overlay p-4 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
     >
-      <div ref={panelRef} className="animate-coax-scale-in w-full max-w-md">
+      <div ref={panelRef} className="coax-glass-modal animate-coax-scale-in w-full max-w-md rounded-3xl border">
         <Card title={title} titleId="step-up-title" description={description}>
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && <Alert tone="danger">{error}</Alert>}

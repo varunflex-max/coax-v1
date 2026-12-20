@@ -19,8 +19,8 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-2xl border border-coax-border bg-coax-surface p-5 sm:p-6 ${
-        interactive ? "coax-card-interactive" : "coax-card-shadow"
+      className={`coax-glass-panel rounded-2xl border border-coax-border p-5 sm:p-6 ${
+        interactive ? "coax-card-interactive" : ""
       } ${className}`}
     >
       {(title || description || actions) && (
@@ -71,7 +71,7 @@ export function PageHeader({
             {eyebrow}
           </p>
         )}
-        <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-coax-text sm:text-[1.75rem]">
+        <h1 className="font-display mt-0.5 text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-[2rem]">
           {title}
         </h1>
         {description && (

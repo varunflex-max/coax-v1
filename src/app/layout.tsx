@@ -1,13 +1,33 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  Instrument_Serif,
+  Manrope,
+} from "next/font/google";
 import { WebVitalsReporter } from "@/components/shell/WebVitalsReporter";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
 import "./globals.css";
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
   display: "swap",
-  variable: "--font-inter",
+  variable: "--font-sans",
+  weight: ["400", "500", "600", "700"],
+});
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-display",
+  weight: ["500", "600", "700"],
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-serif",
+  weight: ["400"],
+  style: ["normal", "italic"],
 });
 
 export const metadata: Metadata = {
@@ -22,9 +42,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    <html
+      lang="en"
+      className={`${manrope.variable} ${bricolage.variable} ${instrumentSerif.variable}`}
+    >
       <body
-        className={`${inter.className} min-h-screen bg-coax-bg text-coax-text antialiased`}
+        className={`${manrope.className} min-h-screen bg-coax-bg text-coax-text antialiased`}
       >
         <WebVitalsReporter />
         {children}

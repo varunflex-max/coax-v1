@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/shell/AppHeader";
-import { MotionProgressBar, ScrollReveal } from "@/components/ui/Motion";
+import { AmbientTealWash, MotionProgressBar, ScrollReveal } from "@/components/ui/Motion";
 import { SUBSCRIPTION_PLANS } from "@/modules/contracts";
 
 const CAPABILITIES = [
@@ -56,21 +56,21 @@ const ROLE_NOTES = [
   {
     role: "Owner & Manager",
     badge: "Full control",
-    tone: "bg-coax-primary-tint text-coax-primary border-coax-primary/20",
+    tone: "bg-coax-text text-white border-coax-text",
     detail: "Manage staff access, dentist schedules, website branding, treatments, and billing across up to 5 clinics.",
     access: ["Appointments", "Patients", "Schedules", "Staff & Billing"],
   },
   {
     role: "Front Desk",
     badge: "Operations",
-    tone: "bg-coax-info-bg text-coax-info border-coax-info-border",
+    tone: "bg-coax-surface-muted text-coax-text border-coax-border-strong",
     detail: "Handle approvals, check-ins, patient registration, and contact details. Clinical visit notes stay strictly hidden.",
     access: ["Booking Queue", "Check-in", "Patient Info", "No Clinical Notes"],
   },
   {
     role: "Dentist & Clinical Team",
     badge: "Clinical",
-    tone: "bg-coax-success-bg text-coax-success border-coax-success-border",
+    tone: "bg-coax-primary-tint text-coax-primary border-coax-primary/20",
     detail: "View assigned schedules, open patient charts with pinned allergy alerts, and record structured SOAP visits.",
     access: ["My Schedule", "Patient Charts", "Allergy Alerts", "SOAP Visits"],
   },
@@ -142,21 +142,26 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-coax-bg text-coax-text">
       <div className="coax-hero-backdrop relative overflow-x-clip border-b border-coax-border">
+        <AmbientTealWash variant="hero" />
+        <div className="relative z-10">
         <AppHeader />
 
         <main>
           {/* Asymmetric Bento Hero (Solma Health + BioIdea inspired) */}
           <section className="mx-auto max-w-6xl px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-20">
             <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,0.94fr)] lg:gap-12">
-              <div className="animate-coax-fade-up">
+              <div className="coax-layer-panel coax-delay-1">
                 <div className="inline-flex items-center gap-2 rounded-full border border-coax-primary/20 bg-coax-surface/90 px-3.5 py-1.5 text-xs font-semibold text-coax-primary shadow-2xs">
                   <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-coax-primary" />
                   Multi-tenant Dental Clinic SaaS
                 </div>
 
-                <h1 className="mt-5 text-4xl font-bold tracking-tight text-coax-text sm:text-[3.35rem] sm:leading-[1.08]">
-                  Run your dental clinic from{" "}
-                  <span className="text-coax-primary">one calm workspace.</span>
+                <h1 className="font-display mt-5 text-4xl font-semibold leading-[1.08] tracking-[-0.025em] text-coax-text sm:text-[3.5rem]">
+                  Run your dental clinic from one{" "}
+                  <span className="font-editorial font-normal italic text-coax-primary">
+                    calm
+                  </span>{" "}
+                  workspace.
                 </h1>
 
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-coax-muted sm:text-lg">
@@ -212,11 +217,11 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Bento Visual Stack — Illustrative Product Preview */}
+              {/* Bento Visual Stack — Layer-by-Layer entrance, settles rock-solid */}
               <div aria-hidden="true" className="space-y-3.5">
-                {/* Top metric bento pair (BioIdea inspired dark contrast chip) */}
-                <div className="animate-coax-scale-in coax-stagger-1 grid grid-cols-2 gap-3.5">
-                  <div className="rounded-3xl bg-coax-text p-5 text-white shadow-[var(--coax-shadow-float)]">
+                {/* Layer 2: Metric bento pair */}
+                <div className="grid grid-cols-2 gap-3.5">
+                  <div className="coax-layer-card coax-delay-2 rounded-3xl bg-coax-text p-5 text-white shadow-[var(--coax-shadow-float)]">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-white/65">
                       Multi-clinic scale
                     </p>
@@ -227,7 +232,7 @@ export default function HomePage() {
                       Strictly isolated clinics per owner account
                     </p>
                   </div>
-                  <div className="rounded-3xl border border-coax-border bg-coax-surface p-5 shadow-[var(--coax-shadow-card)]">
+                  <div className="coax-layer-card coax-delay-3 rounded-3xl border border-coax-border bg-coax-surface p-5 shadow-[var(--coax-shadow-card)]">
                     <div className="flex items-center justify-between">
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-coax-primary">
                         Chair flow
@@ -243,8 +248,8 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                {/* Main floating preview card */}
-                <div className="animate-coax-scale-in coax-stagger-2 animate-coax-float-soft rounded-3xl border border-coax-border bg-coax-surface p-5 shadow-[var(--coax-shadow-modal)]">
+                {/* Layer 3: Main preview panel (settles cleanly, zero idle bobbing) */}
+                <div className="coax-layer-panel coax-delay-4 rounded-3xl border border-coax-border bg-coax-surface p-5 shadow-[var(--coax-shadow-modal)]">
                   <div className="flex items-center justify-between border-b border-coax-border pb-3">
                     <div className="flex items-center gap-1.5">
                       <span className="h-2.5 w-2.5 rounded-full bg-coax-border-strong" />
@@ -281,7 +286,7 @@ export default function HomePage() {
                       </span>
                     </div>
                     <ul className="mt-2.5 space-y-2">
-                      {QUEUE_PREVIEW.map((item) => {
+                      {QUEUE_PREVIEW.map((item, idx) => {
                         const badgeStyle =
                           item.tone === "success"
                             ? "bg-coax-success-bg text-coax-success border-coax-success-border"
@@ -291,7 +296,8 @@ export default function HomePage() {
                         return (
                           <li
                             key={item.time}
-                            className="flex items-center justify-between gap-3 rounded-2xl border border-coax-border bg-coax-bg/60 px-3.5 py-2.5"
+                            style={{ animationDelay: `${380 + idx * 75}ms` }}
+                            className="coax-layer-row flex items-center justify-between gap-3 rounded-2xl border border-coax-border bg-coax-bg/60 px-3.5 py-2.5"
                           >
                             <div className="flex min-w-0 items-center gap-3">
                               <span className="rounded-lg bg-coax-surface px-2 py-1 text-[11px] font-semibold tabular-nums text-coax-text shadow-2xs">
@@ -334,6 +340,7 @@ export default function HomePage() {
             </div>
           </section>
         </main>
+        </div>
       </div>
 
       {/* Editorial contrast statement (Solma Health inspired) */}
@@ -346,7 +353,7 @@ export default function HomePage() {
                 Safety &amp; clarity first
               </p>
             </div>
-            <p className="max-w-3xl text-2xl font-semibold leading-snug tracking-tight text-coax-text sm:text-3xl sm:leading-snug">
+            <p className="font-display max-w-3xl text-2xl font-medium leading-[1.3] tracking-[-0.015em] text-coax-text sm:text-[2rem]">
               Modern dental operations shouldn&apos;t rely on fragile spreadsheets.{" "}
               <span className="text-coax-subtle">
                 COAX brings online bookings, allergy-safe patient records, and role-enforced clinical notes into one dependable platform.
@@ -368,7 +375,7 @@ export default function HomePage() {
             </p>
             <h2
               id="capabilities-heading"
-              className="mt-2 text-2xl font-bold tracking-tight text-coax-text sm:text-4xl"
+              className="font-display mt-2 text-2xl font-semibold leading-[1.12] tracking-[-0.02em] text-coax-text sm:text-4xl"
             >
               Everything a modern dental clinic runs on
             </h2>
@@ -514,7 +521,7 @@ export default function HomePage() {
               </p>
               <h2
                 id="pricing-heading"
-                className="mt-2 text-2xl font-bold tracking-tight text-coax-text sm:text-4xl"
+                className="font-display mt-2 text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-4xl"
               >
                 Simple plans in USD
               </h2>
@@ -649,24 +656,26 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Bottom CTA */}
+      {/* Bottom CTA — deep obsidian anchor moment */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
         <ScrollReveal>
-          <div className="coax-atmosphere-panel rounded-[2rem] border border-coax-primary/15 px-6 py-12 text-center shadow-[var(--coax-shadow-card)] sm:px-12 sm:py-16">
-            <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
+          <div className="coax-obsidian-panel relative overflow-hidden rounded-[2rem] border border-white/10 px-6 py-12 text-center shadow-[var(--coax-shadow-float)] sm:px-12 sm:py-16">
+            <AmbientTealWash variant="section" />
+            <div className="relative z-10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white/60">
               Get started in minutes
             </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-coax-text sm:text-4xl">
+            <h2 className="font-display mt-2 text-2xl font-semibold tracking-[-0.02em] text-white sm:text-4xl">
               Ready to streamline your practice?
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-coax-muted sm:text-base">
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-white/75 sm:text-base">
               Launch your clinic website, invite your staff with one-time join
               codes, and start accepting online bookings today.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/onboarding/owner"
-                className="coax-arrow-nudge inline-flex h-12 items-center gap-2 rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-coax-primary-hover hover:shadow-md active:scale-[0.98]"
+                className="coax-arrow-nudge inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-coax-text shadow-sm transition-[background-color,box-shadow,transform] duration-150 hover:bg-coax-bg active:scale-[0.98]"
               >
                 <span>Create your clinic account</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -675,10 +684,11 @@ export default function HomePage() {
               </Link>
               <Link
                 href="/site/brightsmile"
-                className="inline-flex h-12 items-center rounded-full border border-coax-border-input bg-coax-surface px-7 text-sm font-semibold text-coax-text shadow-2xs transition-colors hover:bg-coax-bg"
+                className="inline-flex h-12 items-center rounded-full border border-white/25 bg-transparent px-7 text-sm font-semibold text-white transition-colors hover:bg-white/10"
               >
                 Explore example site
               </Link>
+            </div>
             </div>
           </div>
         </ScrollReveal>

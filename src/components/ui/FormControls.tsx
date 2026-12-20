@@ -38,7 +38,7 @@ function FieldWrapper({
 }
 
 const CONTROL_BASE =
-  "w-full rounded-xl border bg-coax-surface text-sm text-coax-text placeholder:text-coax-subtle shadow-2xs transition-[border-color,box-shadow,background-color] duration-150 hover:border-coax-border-strong focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/18 disabled:bg-coax-disabled disabled:text-coax-subtle";
+  "w-full rounded-xl border bg-white/85 backdrop-blur-sm text-sm text-coax-text placeholder:text-coax-subtle shadow-2xs transition-[border-color,box-shadow,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-coax-border-strong hover:bg-white focus:bg-white focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/16 disabled:bg-coax-disabled disabled:text-coax-subtle";
 
 export interface InputProps
   extends React.InputHTMLAttributes<HTMLInputElement> {

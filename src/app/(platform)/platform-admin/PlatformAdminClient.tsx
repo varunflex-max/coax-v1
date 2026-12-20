@@ -169,7 +169,7 @@ export function PlatformAdminClient({
           <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
             Operator Console
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">
+          <h1 className="font-display mt-1 text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-3xl">
             COAX Platform Administration
           </h1>
           <p className="mt-1 text-sm text-coax-muted">

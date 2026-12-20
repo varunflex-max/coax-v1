@@ -137,7 +137,7 @@ export default function StaffOnboardingPage() {
       <AppHeader />
       <main className="animate-coax-fade-up mx-auto max-w-xl space-y-6 px-4 py-10 sm:px-6 sm:py-14">
         <div>
-          <h1 className="text-2xl font-bold text-coax-text">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-3xl">
             Clinic Staff Registration
           </h1>
           <p className="mt-1 text-sm text-coax-muted">

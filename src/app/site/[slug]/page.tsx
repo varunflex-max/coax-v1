@@ -267,7 +267,7 @@ export default async function PublicClinicSitePage({
                 />
                 {slug}.coax.com
               </p>
-              <h1 className="mt-4 text-3xl font-bold tracking-tight text-coax-text sm:text-5xl sm:leading-[1.12]">
+              <h1 className="font-display mt-4 text-3xl font-semibold tracking-[-0.025em] text-coax-text sm:text-[3.4rem] sm:leading-[1.06]">
                 {websiteConfig.heroTitle}
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-coax-muted sm:text-lg">

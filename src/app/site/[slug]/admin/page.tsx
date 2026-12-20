@@ -61,15 +61,15 @@ function MetricCard({
   delayClass?: string;
 }) {
   const iconTone = {
-    primary: "bg-coax-primary-tint text-coax-primary",
-    info: "bg-coax-info-bg text-coax-info",
-    success: "bg-coax-success-bg text-coax-success",
-    warning: "bg-coax-warning-bg text-coax-warning",
+    primary: "bg-coax-primary-tint text-coax-primary border border-coax-border",
+    info: "bg-coax-surface-muted text-coax-text border border-coax-border",
+    success: "bg-coax-surface-muted text-coax-text border border-coax-border",
+    warning: "bg-coax-primary-tint text-coax-primary border border-coax-border",
   }[tone];
 
   return (
     <div
-      className={`animate-coax-fade-up coax-card-interactive rounded-2xl border border-coax-border bg-coax-surface p-5 ${delayClass}`}
+      className={`coax-layer-card coax-card-interactive rounded-2xl border border-coax-border bg-coax-surface p-5 ${delayClass}`}
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-coax-subtle">
@@ -82,7 +82,7 @@ function MetricCard({
           {icon}
         </span>
       </div>
-      <p className="mt-3 text-3xl font-bold tracking-tight text-coax-text">
+      <p className="font-display mt-3 text-4xl font-semibold tracking-[-0.03em] text-coax-text">
         <AnimatedNumber value={value} />
       </p>
       <p className="mt-1 text-xs text-coax-muted">{hint}</p>
@@ -177,9 +177,9 @@ export default function ClinicDashboardPage() {
 
   const chartSeries = [
     { label: "Pending", count: pending.length, color: "bg-coax-warning" },
-    { label: "Confirmed", count: confirmed.length, color: "bg-coax-info" },
+    { label: "Confirmed", count: confirmed.length, color: "bg-coax-secondary" },
     { label: "Checked In", count: checkedIn.length, color: "bg-coax-primary" },
-    { label: "Completed", count: completed.length, color: "bg-coax-success" },
+    { label: "Completed", count: completed.length, color: "bg-coax-text" },
   ];
   const maxBar = Math.max(1, ...chartSeries.map((s) => s.count));
   const totalUpcoming = Math.max(1, data.upcomingAppointments.length);
@@ -189,7 +189,7 @@ export default function ClinicDashboardPage() {
   return (
     <div className="space-y-5">
       {/* Tasky-inspired greeting banner with subtle geometric brand motif */}
-      <section className="coax-greeting-pattern animate-coax-fade-up flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-coax-border bg-coax-surface p-6 shadow-[var(--coax-shadow-card)]">
+      <section className="coax-greeting-pattern coax-layer-panel flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-coax-border bg-coax-surface p-6 shadow-[var(--coax-shadow-card)]">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
             {new Date().toLocaleDateString(undefined, {
@@ -200,7 +200,7 @@ export default function ClinicDashboardPage() {
             <span className="mx-1.5 text-coax-border-strong">·</span>
             {clinic.timezone}
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-[1.75rem]">
+          <h1 className="font-display mt-1 text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-[1.85rem]">
             Welcome back, {greetingName}
           </h1>
           <p className="mt-1 text-sm text-coax-muted">
@@ -362,12 +362,13 @@ export default function ClinicDashboardPage() {
             </div>
           ) : (
             <ul className="divide-y divide-coax-border">
-              {data.upcomingAppointments.slice(0, 6).map((appt) => {
+              {data.upcomingAppointments.slice(0, 6).map((appt, idx) => {
                 const start = new Date(appt.starts_at);
                 return (
                   <li
                     key={appt.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-coax-bg/60"
+                    style={{ animationDelay: `${260 + idx * 65}ms` }}
+                    className="coax-layer-row flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-coax-bg/60"
                   >
                     <div className="flex min-w-0 items-center gap-3.5">
                       <div className="flex w-16 shrink-0 flex-col items-center rounded-xl border border-coax-border bg-coax-bg py-1.5 text-center">

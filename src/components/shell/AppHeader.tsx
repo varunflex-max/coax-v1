@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
+    <header className="coax-layer-chrome sticky top-0 z-40 px-3 pt-3 sm:px-6 sm:pt-4">
       <div className="coax-glass coax-pill-nav mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full border border-coax-border/90 px-3 pl-4 sm:h-15 sm:px-4 sm:pl-5">
         <Link
           href="/"
@@ -25,10 +25,10 @@ export function AppHeader() {
               <path d="M12 5v14M5 12h14" />
             </svg>
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="font-display flex items-baseline gap-1 text-base font-bold tracking-tight">
             COAX
-            <span className="rounded-full bg-coax-primary-tint px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-coax-primary">
-              V1
+            <span className="font-editorial text-lg font-normal italic text-coax-primary">
+              v1
             </span>
           </span>
         </Link>
