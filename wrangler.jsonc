@@ -19,5 +19,7 @@
   ],
   "triggers": {
     "crons": ["0 * * * *"]
+    // wrangler.jsonc
+"name": "coax-healthcare1",
   }
 }
