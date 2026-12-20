@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "coax-v1",
+  "name": "coax-healthcare1",
   "main": "worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
@@ -14,12 +14,10 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "coax-v1"
+      "service": "coax-healthcare1"
     }
   ],
   "triggers": {
     "crons": ["0 * * * *"]
-    // wrangler.jsonc
-"name" : ["coax-healthcare1"],
   }
 }
