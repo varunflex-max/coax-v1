@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
 import { bookingRequestSchema } from "@/modules/contracts";
-import { clinicLocalToUtcIso } from "@/lib/time/clinic-time";
+import { clinicLocalToUtcIso, formatClinicDateYmd } from "@/lib/time/clinic-time";
 
 export default function ClinicBookingPage() {
   const params = useParams<{ slug: string }>();
@@ -50,10 +50,9 @@ export default function ClinicBookingPage() {
   const initialTreatment = searchParams.get("treatment") ?? "";
 
   const [treatmentId, setTreatmentId] = React.useState(initialTreatment);
-  const [preferredDate, setPreferredDate] = React.useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [preferredDate, setPreferredDate] = React.useState("");
   const [slotOrWindow, setSlotOrWindow] = React.useState("");
+  const [minDate, setMinDate] = React.useState("");
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
@@ -73,7 +72,12 @@ export default function ClinicBookingPage() {
       .then((json) => {
         if (json?.ok && json.data?.clinic?.id && !json.data?.unavailable) {
           setLiveClinicId(json.data.clinic.id);
-          setLiveClinicTimezone(json.data.clinic.timezone ?? null);
+          const clinicTz = json.data.clinic.timezone ?? null;
+          setLiveClinicTimezone(clinicTz);
+          // Initialize preferred date and min date in clinic's local timezone
+          const todayInClinic = formatClinicDateYmd(new Date(), clinicTz);
+          setPreferredDate(todayInClinic);
+          setMinDate(todayInClinic);
           if (Array.isArray(json.data.treatments) && json.data.treatments.length > 0) {
             const mapped = json.data.treatments.map(
               (t: {
@@ -447,7 +451,7 @@ export default function ClinicBookingPage() {
                     id="preferredDate"
                     label="Preferred Date"
                     type="date"
-                    min={new Date().toISOString().slice(0, 10)}
+                    min={minDate}
                     value={preferredDate}
                     onChange={(e) => setPreferredDate(e.target.value)}
                     error={fieldErrors.preferredDate}
@@ -577,7 +581,20 @@ export default function ClinicBookingPage() {
                   <Button type="button" variant="outline" onClick={() => setBookStep(1)}>
                     ← Back
                   </Button>
-                  <Button type="button" onClick={() => setBookStep(3)}>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const step2Errors: Record<string, string> = {};
+                      if (!preferredDate) step2Errors.preferredDate = "Please select a date.";
+                      if (!slotOrWindow && selectedTreatment?.isInstantBookable) step2Errors.slotOrWindow = "Please select a time slot.";
+                      if (!slotOrWindow && !selectedTreatment?.isInstantBookable) step2Errors.slotOrWindow = "Please select a preferred window.";
+                      if (Object.keys(step2Errors).length > 0) {
+                        setFieldErrors(step2Errors);
+                        return;
+                      }
+                      setBookStep(3);
+                    }}
+                  >
                     Next: Review →
                   </Button>
                 </div>
@@ -586,6 +603,9 @@ export default function ClinicBookingPage() {
 
             {bookStep === 3 && (
               <div className="animate-coax-fade-up space-y-4">
+                {submitError && (
+                  <Alert tone="danger">{submitError}</Alert>
+                )}
                 <div className="divide-y divide-coax-border/40 rounded-xl border border-coax-border/60 bg-white/80 text-sm">
                   <div className="flex items-center justify-between px-4 py-3">
                     <span className="text-coax-muted">Service</span>
@@ -596,7 +616,7 @@ export default function ClinicBookingPage() {
                   <div className="flex items-center justify-between px-4 py-3">
                     <span className="text-coax-muted">Date &amp; Time</span>
                     <span className="font-semibold tabular-nums text-coax-text">
-                      {preferredDate} · {slotOrWindow || "TBD"}
+                      {preferredDate} · {slotOrWindow || (selectedTreatment?.isInstantBookable ? "Select a slot" : "Morning (Preferred)")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3">
@@ -612,6 +632,17 @@ export default function ClinicBookingPage() {
                     </span>
                   </div>
                 </div>
+
+                {Object.keys(fieldErrors).length > 0 && (
+                  <Alert tone="danger">
+                    <p className="font-semibold">Please fix the following:</p>
+                    <ul className="mt-1 list-disc list-inside text-sm">
+                      {Object.entries(fieldErrors).map(([key, msg]) => (
+                        <li key={key}>{key}: {msg}</li>
+                      ))}
+                    </ul>
+                  </Alert>
+                )}
 
                 <div className="flex items-center justify-between gap-3 pt-1">
                   <Button type="button" variant="outline" onClick={() => setBookStep(2)}>

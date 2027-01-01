@@ -6,7 +6,7 @@ import {
   upsertClinicTreatment,
 } from "@/modules/website/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
-import { toErrorResponse } from "@/server/errors/app-error";
+import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { assertSameOrigin } from "@/server/http/request";
 
 export async function GET(
@@ -19,7 +19,10 @@ export async function GET(
     await requireClinicPermission(clinicId, "website:manage");
     const supabase = await createSupabaseServerClient();
 
-    const [{ data: config }, { data: treatments }] = await Promise.all([
+    const [
+      { data: config, error: configError },
+      { data: treatments, error: treatmentsError },
+    ] = await Promise.all([
       supabase
         .from("clinic_website_configs")
         .select(
@@ -36,6 +39,10 @@ export async function GET(
         .order("name")
         .limit(200),
     ]);
+
+    if (configError || treatmentsError) {
+      throw new AppError("INTERNAL_ERROR", "Unable to load clinic website configuration.");
+    }
 
     return NextResponse.json({
       ok: true,

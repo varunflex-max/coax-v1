@@ -7,7 +7,7 @@ import {
 } from "@/modules/staff/service";
 import { requireClinicPermission } from "@/server/authorization/rbac";
 import { assertSameOrigin } from "@/server/http/request";
-import { toErrorResponse } from "@/server/errors/app-error";
+import { AppError, toErrorResponse } from "@/server/errors/app-error";
 
 export async function GET(
   _request: NextRequest,
@@ -19,7 +19,10 @@ export async function GET(
     await requireClinicPermission(clinicId, "staff:manage");
     const supabase = await createSupabaseServerClient();
 
-    const [{ data: staffMembers }, { data: inviteCodes }] = await Promise.all([
+    const [
+      { data: staffMembers, error: staffError },
+      { data: inviteCodes, error: inviteError },
+    ] = await Promise.all([
       supabase
         .from("clinic_memberships")
         .select("id, roles, status, display_title, profiles!inner(full_name, email)")
@@ -32,6 +35,10 @@ export async function GET(
         .order("created_at", { ascending: false })
         .limit(50),
     ]);
+
+    if (staffError || inviteError) {
+      throw new AppError("INTERNAL_ERROR", "Unable to load clinic staff.");
+    }
 
     return NextResponse.json({
       ok: true,

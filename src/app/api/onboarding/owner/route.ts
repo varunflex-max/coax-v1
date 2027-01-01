@@ -15,8 +15,9 @@ import {
   startSevenDayTrial,
   verifyAndActivateSubscriptionPayment,
 } from "@/modules/subscriptions/service";
+import { detectSubscriptionLock } from "@/modules/subscriptions/status";
 import { getOptionalUser, requireVerifiedUser } from "@/server/auth/session";
-import { toErrorResponse } from "@/server/errors/app-error";
+import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import {
   assertSameOrigin,
   getClientIp,
@@ -35,7 +36,11 @@ export async function GET() {
     }
 
     const supabase = await createSupabaseServerClient();
-    const [{ data: subscription }, memberships, payments] = await Promise.all([
+    const [
+      { data: subscription, error: subError },
+      memberships,
+      payments,
+    ] = await Promise.all([
       supabase
         .from("subscriptions")
         .select("id, plan_type, clinic_limit, pending_clinic_limit, status, trial_ends_at, current_period_end, cancel_at_period_end")
@@ -44,6 +49,21 @@ export async function GET() {
       listUserClinics(),
       listOwnerPayments(user.id),
     ]);
+
+    if (subError) {
+      throw new AppError("INTERNAL_ERROR", "Unable to load subscription.");
+    }
+
+    // Compute effective subscription lock status for UI
+    const lockReason = subscription
+      ? detectSubscriptionLock({
+          status: subscription.status,
+          planType: subscription.plan_type,
+          trialEndsAt: subscription.trial_ends_at,
+          currentPeriodEnd: subscription.current_period_end,
+          cancelAtPeriodEnd: subscription.cancel_at_period_end,
+        })
+      : null;
 
     const clinics = memberships.map((m) => {
       const c = unwrapRelation(m.clinics);
@@ -61,7 +81,9 @@ export async function GET() {
       data: {
         authenticated: true,
         user,
-        subscription: subscription ?? null,
+        subscription: subscription
+          ? { ...subscription, lockReason }
+          : null,
         clinics,
         payments,
       },

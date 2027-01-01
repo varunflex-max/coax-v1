@@ -15,6 +15,7 @@ const eslintConfig = [
     ignores: [
       ".next/**",
       ".open-next/**",
+      ".wrangler/**",
       "out/**",
       "build/**",
       "next-env.d.ts",
@@ -25,6 +26,9 @@ const eslintConfig = [
       ".github/**",
       "test-results/**",
       "skills/**",
+      "coverage/**",
+      "playwright-report/**",
+      ".deepeval/**",
     ],
   },
 ];

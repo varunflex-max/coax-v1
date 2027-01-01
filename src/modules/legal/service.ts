@@ -136,7 +136,10 @@ export async function hasAcceptedCurrentTerms(
     .eq("doc_version", CURRENT_LEGAL_VERSION)
     .limit(1);
 
-  return !error && Array.isArray(data) && data.length > 0;
+  if (error) {
+    throw new AppError("INTERNAL_ERROR", "Unable to verify legal acceptance status.");
+  }
+  return Array.isArray(data) && data.length > 0;
 }
 
 /**

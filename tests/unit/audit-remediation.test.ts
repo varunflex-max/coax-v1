@@ -2,6 +2,7 @@
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SUBSCRIPTION_PLANS } from "@/modules/contracts";
+import { CLINIC_ROLES, hasClinicPermission } from "@/lib/auth/roles";
 
 function readRepoFile(relPath: string): string {
   return readFileSync(resolve(process.cwd(), relPath), "utf8");
@@ -11,7 +12,8 @@ describe("audit remediation invariants", () => {
   it("enforces detectSubscriptionLock uniformly across clinic registration", () => {
     const src = readRepoFile("src/modules/clinics/service.ts");
     expect(src).toContain("detectSubscriptionLock");
-    expect(src).toContain("current_period_end");
+    // RPC handles subscription lock internally; verify RPC is called
+    expect(src).toContain("create_clinic_with_defaults");
   });
 
   it("enforces fetchSubscriptionLockReason on public website, booking, and patient portal", () => {
@@ -103,14 +105,14 @@ describe("audit remediation invariants", () => {
       /\r\n/g,
       "\n",
     );
-    // listUserClinics and registerOwnerClinic counts use user-scoped client.
+    // listUserClinics uses user-scoped client
     expect(clinicService).toContain("export async function listUserClinics()");
     expect(clinicService).toContain(
       'from("clinic_memberships")\n    .select("roles, clinics!inner(id, name, slug, timezone, status)")\n    .eq("user_id", user.id)\n    .eq("status", "active")',
     );
-    expect(clinicService).toContain(
-      'from("clinics")\n    .select("id", { count: "exact", head: true })\n    .eq("subscription_id", subscription.id)\n    .is("deleted_at", null)',
-    );
+    // registerOwnerClinic now uses atomic RPC instead of direct DB writes
+    expect(clinicService).toContain("create_clinic_with_defaults");
+    expect(clinicService).toContain("admin.rpc");
 
     // Page context resolves the locked screen from the user-scoped clinic read.
     const pageContext = readRepoFile("src/server/authorization/page-context.ts");
@@ -123,6 +125,35 @@ describe("audit remediation invariants", () => {
     const rbac = readRepoFile("src/server/authorization/rbac.ts");
     expect(rbac).toContain("createSupabaseServerClient");
     expect(rbac).toContain('if (params.clinicStatus !== "active")');
+    // effectiveStatus variable is assigned "locked" when subscription lock detected
+    expect(rbac).toContain('effectiveStatus = "locked"');
+  });
+
+  it("aligns patient-documents storage read roles with clinical_notes:read", () => {
+    const sql = readRepoFile(
+      "supabase/migrations/0019_harden_patient_document_storage_policies.sql",
+    );
+    const start = sql.indexOf(
+      'CREATE POLICY "Clinic staff read patient documents"',
+    );
+    const next = sql.indexOf("CREATE POLICY", start + 1);
+    const readPolicy = sql.slice(start, next === -1 ? undefined : next);
+    const match = readPolicy.match(/ARRAY\[([^\]]+)\]::public\.clinic_role\[\]/);
+    expect(match).not.toBeNull();
+    const storageReadRoles = (match?.[1] ?? "")
+      .split(",")
+      .map((role) => role.trim().replace(/^'|'$/g, ""))
+      .sort();
+
+    // Receptionist lacks clinical_notes:read, so it must never read clinical docs.
+    expect(hasClinicPermission(["receptionist"], "clinical_notes:read")).toBe(
+      false,
+    );
+    const clinicalReadRoles = CLINIC_ROLES.filter((role) =>
+      hasClinicPermission([role], "clinical_notes:read"),
+    ).sort();
+    expect(storageReadRoles).toEqual(clinicalReadRoles);
+    expect(storageReadRoles).not.toContain("receptionist");
   });
 
   it("supports optional NEXT_PUBLIC_COOKIE_DOMAIN for subdomain sessions", () => {

@@ -77,7 +77,8 @@ export const updateAppointmentStatusSchema = z.object({
 
 /**
  * Handles public instant or approval-based booking for an active clinic.
- * Enforces treatment availability and PostgreSQL exclusion constraint (23P01).
+ * Uses atomic RPC book_appointment to eliminate orphan patient rows and
+ * enforce all validation in a single transaction.
  */
 export async function createPublicClinicBooking(
   clinicId: string,
@@ -97,24 +98,13 @@ export async function createPublicClinicBooking(
 
   const { data: clinic, error: clinicErr } = await admin
     .from("clinics")
-    .select("id, name, status, timezone, subscription_id")
+    .select("id, name, timezone")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .single();
 
   if (clinicErr || !clinic) {
     throw new AppError("NOT_FOUND", "Clinic not found.");
-  }
-
-  if (clinic.status !== "active") {
-    throw new AppError("LOCKED", "This clinic is currently unavailable for booking.");
-  }
-
-  if (clinic.subscription_id) {
-    const lockReason = await fetchSubscriptionLockReason(clinic.subscription_id);
-    if (lockReason) {
-      throw new AppError("LOCKED", "This clinic is currently unavailable for booking.");
-    }
   }
 
   const { data: treatment, error: trErr } = await admin
@@ -131,17 +121,7 @@ export async function createPublicClinicBooking(
     );
   }
 
-  const startsAt = new Date(parsed.startsAt);
-  if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now()) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      "Appointment start time must be in the future.",
-    );
-  }
-  const endsAt = new Date(
-    startsAt.getTime() + Number(treatment.duration_minutes) * 60_000,
-  );
-
+  // Validate dentist if provided (RPC will also check, but we fail fast for UX)
   if (parsed.dentistMembershipId) {
     const { data: dentist, error: dentistErr } = await admin
       .from("clinic_memberships")
@@ -160,166 +140,71 @@ export async function createPublicClinicBooking(
     }
   }
 
-  const isInstant = Boolean(treatment.is_instant_bookable);
-  if (isInstant && !parsed.dentistMembershipId) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      "An eligible dentist must be assigned for instant booking.",
-    );
+  // Call atomic RPC — handles patient upsert, appointment insert, validation,
+  // phone-match, rate-limiting, audit logging atomically
+  const { data: rpcResult, error: rpcErr } = await admin.rpc(
+    "book_appointment",
+    {
+      p_clinic_id: clinicId,
+      p_treatment_id: parsed.treatmentId,
+      p_dentist_membership_id: parsed.dentistMembershipId ?? null,
+      p_starts_at: parsed.startsAt,
+      p_full_name: parsed.fullName,
+      p_email: parsed.email,
+      p_phone: parsed.phone,
+      p_patient_notes: parsed.patientNotes ?? null,
+      p_booking_type: treatment.is_instant_bookable ? "instant" : "approval",
+      p_rate_limit_key: rateLimitKey,
+    },
+  );
+
+  if (rpcErr) {
+    const msg = rpcErr.message ?? "Unable to create appointment.";
+    if (msg.startsWith("CONFLICT:")) {
+      throw new AppError("CONFLICT", msg.replace("CONFLICT: ", ""));
+    }
+    if (msg.startsWith("VALIDATION_ERROR:")) {
+      throw new AppError("VALIDATION_ERROR", msg.replace("VALIDATION_ERROR: ", ""));
+    }
+    if (msg.startsWith("NOT_FOUND:")) {
+      throw new AppError("NOT_FOUND", msg.replace("NOT_FOUND: ", ""));
+    }
+    if (msg.startsWith("LOCKED:")) {
+      throw new AppError("LOCKED", msg.replace("LOCKED: ", ""));
+    }
+    if (msg.startsWith("FORBIDDEN:")) {
+      throw new AppError("FORBIDDEN", msg.replace("FORBIDDEN: ", ""));
+    }
+    throw new AppError("INTERNAL_ERROR", msg);
   }
 
-  if (isInstant) {
-    const clinicTz = (clinic.timezone as string) || "UTC";
-    const dateYmd = formatClinicDateYmd(startsAt, clinicTz);
-    const available = await getClinicAvailableSlots(clinicId, {
-      treatmentId: parsed.treatmentId,
-      date: dateYmd,
-      dentistMembershipId: parsed.dentistMembershipId,
-    });
-    const slotMatch = available.slots.some(
-      (s) =>
-        s.startsAt === startsAt.toISOString() &&
-        s.dentistMembershipId === parsed.dentistMembershipId,
-    );
-    if (!slotMatch) {
-      throw new AppError(
-        "CONFLICT",
-        "Selected time slot is unavailable or outside dentist working hours.",
-      );
-    }
-  } else if (parsed.dentistMembershipId) {
-    // Approval-type requests with a chosen dentist must still land inside
-    // working hours, off approved leave, and clear of confirmed bookings.
-    // Without this check a requested appointment could be approved into an
-    // impossible slot that no later guard would catch.
-    await assertDentistAvailableForWindow(clinicId, {
-      dentistMembershipId: parsed.dentistMembershipId,
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt.toISOString(),
-    });
+  if (!rpcResult || rpcResult.length === 0) {
+    throw new AppError("INTERNAL_ERROR", "Booking succeeded but no appointment returned.");
   }
 
-  // Find or create the clinic-scoped patient record only after the booking
-  // request has passed validation, so rejected bookings never leave orphans.
-  const normalizedEmail = parsed.email.toLowerCase();
+  const appointment = rpcResult[0];
 
-  // The lookup selects id + phone so an email match can be verified against
-  // the submitted phone; an email alone must never link a record.
-  const findExistingPatient = async (): Promise<
-    { id: string; phone?: string | null } | null
-  > => {
-    const { data, error } = await admin
-      .from("patients")
-      .select("id, phone")
-      .eq("clinic_id", clinicId)
-      .eq("email", normalizedEmail)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (error) {
-      throw new AppError("INTERNAL_ERROR", "Unable to verify patient record.");
-    }
-    return (data as { id: string; phone?: string | null } | null) ?? null;
-  };
-
-  // An existing record for the same email is only usable when the submitted
-  // phone matches its stored digits. Otherwise the submission must not be
-  // able to attach appointments to someone else's record.
-  const assertExistingPatientPhoneMatch = (
-    patient: { id: string; phone?: string | null },
-  ) => {
-    if (!phonesMatchForPublicBooking(parsed.phone, patient.phone)) {
-      throw new AppError(
-        "CONFLICT",
-        "A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.",
-      );
-    }
-  };
-
-  let existingPatient = await findExistingPatient();
-  let patientId: string | undefined;
-  if (existingPatient) {
-    assertExistingPatientPhoneMatch(existingPatient);
-    patientId = existingPatient.id;
-  } else {
-    const { data: createdPatient, error: patErr } = await admin
-      .from("patients")
-      .insert({
-        clinic_id: clinicId,
-        full_name: parsed.fullName,
-        email: normalizedEmail,
-        phone: parsed.phone,
-      })
-      .select("id")
-      .single();
-
-    if (patErr?.code === "23505") {
-      // Concurrent booking created the same patient row first; re-fetch
-      // and verify the phone match before linking.
-      existingPatient = await findExistingPatient();
-      if (!existingPatient) {
-        throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
-      }
-      assertExistingPatientPhoneMatch(existingPatient);
-      patientId = existingPatient.id;
-    } else if (patErr || !createdPatient) {
-      throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
-    } else {
-      patientId = createdPatient.id as string;
-    }
-
-    if (!patientId) {
-      throw new AppError("INTERNAL_ERROR", "Unable to create patient record.");
-    }
-  }
-
-  const { data: appointment, error: apptErr } = await admin
-    .from("appointments")
-    .insert({
-      clinic_id: clinicId,
-      patient_id: patientId,
-      treatment_id: treatment.id,
-      dentist_membership_id: parsed.dentistMembershipId ?? null,
-      booking_type: isInstant ? "instant" : "approval",
-      starts_at: startsAt.toISOString(),
-      ends_at: endsAt.toISOString(),
-      status: isInstant ? "confirmed" : "requested",
-      patient_notes: parsed.patientNotes ?? null,
-    })
-    .select("id, booking_type, starts_at, ends_at, status, created_at")
-    .single();
-
-  if (apptErr) {
-    if (apptErr.code === "23P01") {
-      throw new AppError(
-        "CONFLICT",
-        "This time slot was just booked. Please choose another available time.",
-      );
-    }
-    throw new AppError("INTERNAL_ERROR", "Unable to create appointment.");
-  }
-
-  await recordClinicAuditEvent({
-    clinicId,
-    actorUserId: null,
-    action: isInstant ? "appointment.instant_booked" : "appointment.requested",
-    entityType: "appointment",
-    entityId: appointment.id,
-    summary: `${parsed.fullName} ${isInstant ? "booked" : "requested"} ${treatment.name}`,
-  });
-
+  // Send confirmation email (RPC already recorded audit log)
   await sendBookingLifecycleEmail({
     to: parsed.email.toLowerCase(),
     clinicName: clinic.name ?? "Your Dental Clinic",
     patientName: parsed.fullName,
     treatmentName: treatment.name,
     dateTimeLabel: formatClinicDateTimeLabel(
-      startsAt.toISOString(),
+      appointment.starts_at,
       clinic.timezone as string | undefined,
     ),
-    event: isInstant ? "confirmed" : "requested",
+    event: treatment.is_instant_bookable ? "confirmed" : "requested",
   });
 
-  return appointment;
+  return {
+    id: appointment.appointment_id,
+    booking_type: appointment.booking_type,
+    starts_at: appointment.starts_at,
+    ends_at: appointment.ends_at,
+    status: appointment.status,
+    created_at: new Date().toISOString(), // RPC doesn't return created_at; approximate
+  };
 }
 
 export async function updateClinicAppointmentStatus(
@@ -329,10 +214,10 @@ export async function updateClinicAppointmentStatus(
 ) {
   const parsed = updateAppointmentStatusSchema.parse(input);
   const ctx = await requireClinicPermission(clinicId, "appointments:write");
-  const supabase = await createSupabaseServerClient();
+  const admin = createSupabaseAdminClient();
 
   if (parsed.dentistMembershipId) {
-    const { data: dentist, error: dentistErr } = await supabase
+    const { data: dentist, error: dentistErr } = await admin
       .from("clinic_memberships")
       .select("id")
       .eq("id", parsed.dentistMembershipId)
@@ -349,149 +234,76 @@ export async function updateClinicAppointmentStatus(
     }
   }
 
-  const { data: existingAppt, error: existingErr } = await supabase
-    .from("appointments")
-    .select("starts_at, ends_at, status, dentist_membership_id")
-    .eq("id", appointmentId)
-    .eq("clinic_id", clinicId)
-    .single();
+  // Call atomic RPC — handles status transition validation, dentist availability
+  // re-check, optimistic locking, reminder_sent_at reset, audit logging atomically
+  const { data: rpcResult, error: rpcErr } = await admin.rpc(
+    "reschedule_appointment",
+    {
+      p_clinic_id: clinicId,
+      p_appointment_id: appointmentId,
+      p_new_starts_at: parsed.startsAt ?? null,
+      p_new_dentist_membership_id: parsed.dentistMembershipId ?? null,
+      p_new_status: parsed.status ?? null,
+      p_cancellation_reason: parsed.cancellationReason ?? null,
+      p_actor_user_id: ctx.user.id,
+    },
+  );
 
-  if (existingErr || !existingAppt) {
-    throw new AppError("NOT_FOUND", "Appointment not found.");
-  }
-
-  // Status state machine: terminal appointments (completed/cancelled/no_show)
-  // are final, and a request must be confirmed before check-in/completion.
-  // Same-status patches stay allowed so staff can still move a confirmed
-  // appointment or reassign its dentist.
-  const ALLOWED_TRANSITIONS: Record<string, readonly string[]> = {
-    requested: ["confirmed", "cancelled", "no_show", "rescheduled"],
-    rescheduled: ["confirmed", "cancelled"],
-    confirmed: ["checked_in", "cancelled", "no_show", "rescheduled"],
-    checked_in: ["completed", "cancelled"],
-    completed: [],
-    cancelled: [],
-    no_show: [],
-  };
-  const currentStatus = existingAppt.status as string;
-  if (
-    parsed.status !== currentStatus &&
-    !(ALLOWED_TRANSITIONS[currentStatus] ?? []).includes(parsed.status)
-  ) {
-    throw new AppError(
-      "CONFLICT",
-      `An appointment cannot move from "${currentStatus}" to "${parsed.status}".`,
-    );
-  }
-
-  let computedEndsAt: string | undefined;
-  if (parsed.startsAt) {
-    const nextStart = new Date(parsed.startsAt);
-    if (Number.isNaN(nextStart.getTime())) {
-      throw new AppError("VALIDATION_ERROR", "Invalid appointment start time.");
+  if (rpcErr) {
+    const msg = rpcErr.message ?? "Unable to update appointment.";
+    if (msg.startsWith("CONFLICT:")) {
+      throw new AppError("CONFLICT", msg.replace("CONFLICT: ", ""));
     }
-
-    const durationMs =
-      new Date(existingAppt.ends_at).getTime() -
-      new Date(existingAppt.starts_at).getTime();
-    computedEndsAt = new Date(
-      nextStart.getTime() + Math.max(durationMs, 5 * 60_000),
-    ).toISOString();
-  }
-
-  // Whenever an appointment is confirmed, checked in, moved, or reassigned
-  // to a dentist, the resulting window must be workable: inside that
-  // dentist's hours, off approved leave, and clear of other confirmed
-  // bookings. The PostgreSQL exclusion constraint only covers the last of
-  // these, and only once both rows are confirmed.
-  const effectiveDentistId =
-    parsed.dentistMembershipId ??
-    (existingAppt.dentist_membership_id as string | null);
-  if (
-    effectiveDentistId &&
-    (parsed.status === "confirmed" ||
-      parsed.status === "checked_in" ||
-      parsed.startsAt ||
-      parsed.dentistMembershipId)
-  ) {
-    await assertDentistAvailableForWindow(clinicId, {
-      dentistMembershipId: effectiveDentistId,
-      startsAt: parsed.startsAt ?? existingAppt.starts_at,
-      endsAt: computedEndsAt ?? existingAppt.ends_at,
-      excludeAppointmentId: appointmentId,
-    });
-  }
-
-  const { data, error } = await supabase
-    .from("appointments")
-    .update({
-      status: parsed.status,
-      ...(parsed.dentistMembershipId
-        ? { dentist_membership_id: parsed.dentistMembershipId }
-        : {}),
-      ...(parsed.startsAt
-        ? { starts_at: parsed.startsAt, ends_at: computedEndsAt }
-        : {}),
-      ...(parsed.cancellationReason
-        ? { cancellation_reason: parsed.cancellationReason }
-        : {}),
-    })
-    .eq("id", appointmentId)
-    .eq("clinic_id", clinicId)
-    .eq("status", currentStatus)
-    .select(
-      "*, clinics(name, timezone), patients(full_name, email), treatments(name)",
-    )
-    .maybeSingle();
-
-  if (error) {
-    if (error.code === "23P01") {
-      throw new AppError(
-        "CONFLICT",
-        "Selected dentist already has an overlapping appointment at that time.",
-      );
+    if (msg.startsWith("VALIDATION_ERROR:")) {
+      throw new AppError("VALIDATION_ERROR", msg.replace("VALIDATION_ERROR: ", ""));
     }
-    throw new AppError("INTERNAL_ERROR", "Unable to update appointment.");
-  }
-  if (!data) {
-    throw new AppError(
-      "CONFLICT",
-      "This appointment was updated by someone else. Refresh and try again.",
-    );
+    if (msg.startsWith("NOT_FOUND:")) {
+      throw new AppError("NOT_FOUND", msg.replace("NOT_FOUND: ", ""));
+    }
+    throw new AppError("INTERNAL_ERROR", msg);
   }
 
-  await recordClinicAuditEvent({
-    clinicId,
-    actorUserId: ctx.user.id,
-    action: `appointment.${parsed.status}`,
-    entityType: "appointment",
-    entityId: appointmentId,
-    summary: `Appointment status changed to ${parsed.status}`,
-  });
+  if (!rpcResult || rpcResult.length === 0) {
+    throw new AppError("INTERNAL_ERROR", "Appointment updated but no data returned.");
+  }
 
+  const appointment = rpcResult[0];
+
+  // Send notification email if status changed to confirmed, cancelled, or rescheduled
   if (
     parsed.status === "confirmed" ||
     parsed.status === "cancelled" ||
     parsed.status === "rescheduled"
   ) {
-    const patient = unwrapRelation(data.patients);
-    const clinic = unwrapRelation(data.clinics);
-    const treatment = unwrapRelation(data.treatments);
-
-    if (patient?.email) {
+    if (appointment.patient_email) {
       await sendBookingLifecycleEmail({
-        to: patient.email,
-        clinicName: clinic?.name ?? "Your Dental Clinic",
-        patientName: patient.full_name ?? "Patient",
-        treatmentName: treatment?.name ?? "Dental Appointment",
+        to: appointment.patient_email,
+        clinicName: appointment.clinic_name ?? "Your Dental Clinic",
+        patientName: appointment.patient_full_name ?? "Patient",
+        treatmentName: appointment.treatment_name ?? "Dental Appointment",
         dateTimeLabel: formatClinicDateTimeLabel(
-          new Date(data.starts_at).toISOString(),
-          (clinic as { timezone?: string } | undefined)?.timezone,
+          appointment.starts_at,
+          appointment.clinic_timezone,
         ),
         event: parsed.status,
       });
     }
   }
 
-  return data;
+  // Return shape compatible with existing callers
+  return {
+    id: appointment.appointment_id,
+    patient_id: appointment.patient_id,
+    treatment_id: appointment.treatment_id,
+    dentist_membership_id: appointment.dentist_membership_id,
+    booking_type: appointment.booking_type,
+    starts_at: appointment.starts_at,
+    ends_at: appointment.ends_at,
+    status: appointment.status,
+    patient_notes: appointment.patient_notes,
+    cancellation_reason: appointment.cancellation_reason,
+    clinics: { name: appointment.clinic_name, timezone: appointment.clinic_timezone },
+    patients: { full_name: appointment.patient_full_name, email: appointment.patient_email },
+    treatments: { name: appointment.treatment_name },
+  };
 }

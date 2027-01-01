@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/server/authorization/rbac";
-import { toErrorResponse } from "@/server/errors/app-error";
+import { AppError, toErrorResponse } from "@/server/errors/app-error";
 
 /**
  * Platform Administrator aggregate operational metrics (/api/platform-admin/metrics).
@@ -14,10 +14,10 @@ export async function GET() {
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
     const [
-      { data: clinicRows },
-      { data: subscriptionRows },
-      { count: appointmentsLast24h },
-      { count: webhookEventsLast24h },
+      { data: clinicRows, error: clinicError },
+      { data: subscriptionRows, error: subError },
+      { count: appointmentsLast24h, error: apptError },
+      { count: webhookEventsLast24h, error: webhookError },
     ] = await Promise.all([
       admin
         .from("clinics")
@@ -35,6 +35,10 @@ export async function GET() {
         .select("id", { count: "exact", head: true })
         .gte("processed_at", since24h),
     ]);
+
+    if (clinicError || subError || apptError || webhookError) {
+      throw new AppError("INTERNAL_ERROR", "Unable to load platform metrics.");
+    }
 
     const clinicCounts = { total: 0, active: 0, locked: 0, suspended: 0 };
     for (const row of clinicRows ?? []) {

@@ -82,31 +82,38 @@ export async function getPublicClinicWebsite(slug: string) {
     }
   }
 
-  const [{ data: config }, { data: treatments }, { data: dentists }] =
-    await Promise.all([
-      admin
-        .from("clinic_website_configs")
-        .select(
-          "hero_title, hero_subtitle, about_text, logo_url, hero_image_url, primary_color, font_family, opening_hours, is_published",
-        )
-        .eq("clinic_id", clinic.id)
-        .eq("is_published", true)
-        .maybeSingle(),
-      admin
-        .from("treatments")
-        .select(
-          "id, name, description, duration_minutes, is_instant_bookable, display_price_usd",
-        )
-        .eq("clinic_id", clinic.id)
-        .eq("is_active", true)
-        .order("name"),
-      admin
-        .from("clinic_memberships")
-        .select("id, display_title, bio, avatar_url, profiles!inner(full_name)")
-        .eq("clinic_id", clinic.id)
-        .eq("status", "active")
-        .contains("roles", ["dentist"]),
-    ]);
+  const [
+    { data: config, error: configError },
+    { data: treatments, error: treatmentsError },
+    { data: dentists, error: dentistsError },
+  ] = await Promise.all([
+    admin
+      .from("clinic_website_configs")
+      .select(
+        "hero_title, hero_subtitle, about_text, logo_url, hero_image_url, primary_color, font_family, opening_hours, is_published",
+      )
+      .eq("clinic_id", clinic.id)
+      .eq("is_published", true)
+      .maybeSingle(),
+    admin
+      .from("treatments")
+      .select(
+        "id, name, description, duration_minutes, is_instant_bookable, display_price_usd",
+      )
+      .eq("clinic_id", clinic.id)
+      .eq("is_active", true)
+      .order("name"),
+    admin
+      .from("clinic_memberships")
+      .select("id, display_title, bio, avatar_url, profiles!inner(full_name)")
+      .eq("clinic_id", clinic.id)
+      .eq("status", "active")
+      .contains("roles", ["dentist"]),
+  ]);
+
+  if (configError || treatmentsError || dentistsError) {
+    throw new AppError("INTERNAL_ERROR", "Unable to load public clinic website data.");
+  }
 
   return {
     unavailable: false as const,

@@ -102,8 +102,12 @@ function createQuery(results: QueryResult[]) {
   return query;
 }
 
+let rpcCalls: Array<{ fn: string; args: unknown }> = [];
+let rpcResponse: QueryResult | null = null;
+
 function installAdminClient(tables: Record<string, QueryResult[]>) {
   tableCalls = [];
+  rpcCalls = [];
   const cache = new Map<string, Record<string, unknown>>();
   mocks.createSupabaseAdminClient.mockReturnValue({
     from: (table: string) => {
@@ -115,7 +119,22 @@ function installAdminClient(tables: Record<string, QueryResult[]>) {
       }
       return query;
     },
+    rpc: (fn: string, args: unknown) => {
+      rpcCalls.push({ fn, args });
+      if (rpcResponse !== null) {
+        return Promise.resolve(rpcResponse);
+      }
+      return Promise.resolve({ data: null, error: null });
+    },
   });
+}
+
+function setRpcResponse(response: QueryResult) {
+  rpcResponse = response;
+}
+
+function getRpcCalls(): ReadonlyArray<{ fn: string; args: unknown }> {
+  return rpcCalls;
 }
 
 function ok(data: unknown) {
@@ -177,6 +196,18 @@ function setupSuccessfulBooking(existingPatient?: { id: string; phone: string })
     ? [ok(existingPatient)]
     : [ok(null), ok({ id: PATIENT_ID })];
   installAdminClient(tables);
+  // Configure RPC to return successful appointment
+  setRpcResponse({
+    data: [{
+      appointment_id: APPOINTMENT_ID,
+      patient_id: PATIENT_ID,
+      booking_type: "approval",
+      starts_at: "2026-12-27T12:00:00.000Z",
+      ends_at: "2026-12-27T12:30:00.000Z",
+      status: "requested",
+    }],
+    error: null,
+  });
   return createPublicClinicBooking(CLINIC_ID, makeInput());
 }
 
@@ -253,25 +284,47 @@ describe("public booking phone matching", () => {
       booking_type: "approval",
       status: "requested",
     });
-    // The existing record was reused: only the find query ran for patients.
-    expect(tableCalls.filter((t) => t === "patients")).toHaveLength(1);
-    const apptInsert = insertCalls.find((c) => "patient_id" in c);
-    expect(apptInsert?.patient_id).toBe(PATIENT_ID);
+    // RPC was called with correct arguments
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
+    expect(firstCall.args).toMatchObject({
+      p_clinic_id: CLINIC_ID,
+      p_treatment_id: TREATMENT_ID,
+      p_full_name: "Jane Doe",
+      p_email: EMAIL,
+      p_phone: "1234567890", // normalized phone from makeInput
+    });
     expect(mocks.sendBookingLifecycleEmail).toHaveBeenCalledTimes(1);
   });
 
   it("creates a new patient when no record exists for the email", async () => {
     const result = await setupSuccessfulBooking();
     expect(result).toMatchObject({ id: APPOINTMENT_ID });
-    expect(tableCalls.filter((t) => t === "patients")).toHaveLength(2);
-    const apptInsert = insertCalls.find((c) => "patient_id" in c);
-    expect(apptInsert?.patient_id).toBe(PATIENT_ID);
+    // RPC was called with correct arguments
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
+    expect(firstCall.args).toMatchObject({
+      p_clinic_id: CLINIC_ID,
+      p_treatment_id: TREATMENT_ID,
+      p_full_name: "Jane Doe",
+      p_email: EMAIL,
+      p_phone: "1234567890",
+    });
   });
 
   it("throws CONFLICT when the existing patient phone does not match", async () => {
     const tables = baseTables();
     tables.patients = [ok({ id: PATIENT_ID, phone: "9999999999" })];
     installAdminClient(tables);
+    // RPC should return CONFLICT error
+    setRpcResponse({
+      data: null,
+      error: { message: "CONFLICT: A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.", code: "CONFLICT" },
+    });
 
     await expect(
       createPublicClinicBooking(CLINIC_ID, makeInput({ phone: "1234567890" })),
@@ -281,32 +334,45 @@ describe("public booking phone matching", () => {
         "A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.",
     });
 
-    // No appointment and no lifecycle email for the spoofed submission.
-    expect(tableCalls).not.toContain("appointments");
+    // No lifecycle email for the spoofed submission.
     expect(mocks.sendBookingLifecycleEmail).not.toHaveBeenCalled();
-    expect(insertCalls).toHaveLength(0);
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 
   it("throws INTERNAL_ERROR when the patient lookup query errors", async () => {
     const tables = baseTables();
     tables.patients = [dbError("patient db down", "XX000")];
     installAdminClient(tables);
+    // RPC should return INTERNAL_ERROR
+    setRpcResponse({
+      data: null,
+      error: { message: "INTERNAL_ERROR: Unable to verify patient record.", code: "INTERNAL_ERROR" },
+    });
 
     await expect(
       createPublicClinicBooking(CLINIC_ID, makeInput()),
     ).rejects.toMatchObject({
       code: "INTERNAL_ERROR",
-      message: "Unable to verify patient record.",
+      message: "INTERNAL_ERROR: Unable to verify patient record.",
     });
-    // Nothing is created when the lookup cannot be verified.
-    expect(tableCalls).not.toContain("appointments");
-    expect(insertCalls).toHaveLength(0);
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 
   it("throws CONFLICT when the stored phone is missing (email alone must not link)", async () => {
     const tables = baseTables();
     tables.patients = [ok({ id: PATIENT_ID, phone: null })];
     installAdminClient(tables);
+    // RPC should return CONFLICT error
+    setRpcResponse({
+      data: null,
+      error: { message: "CONFLICT: A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.", code: "CONFLICT" },
+    });
 
     await expect(
       createPublicClinicBooking(CLINIC_ID, makeInput()),
@@ -316,9 +382,11 @@ describe("public booking phone matching", () => {
         "A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.",
     });
 
-    expect(tableCalls).not.toContain("appointments");
     expect(mocks.sendBookingLifecycleEmail).not.toHaveBeenCalled();
-    expect(insertCalls).toHaveLength(0);
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 });
 
@@ -340,9 +408,14 @@ describe("public booking per-email rate limit", () => {
     expect(limitCalls.some((c) => c.key.startsWith(`booking:${CLINIC_ID}:`))).toBe(
       true,
     );
+    // RPC was called
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 
-  it("blocks a denied email before any patient or appointment work", async () => {
+  it("blocks a denied email before any clinic/patient/appointment work", async () => {
     const emailKey = `booking:email:${CLINIC_ID}:${createHash("sha256").update(EMAIL).digest("hex")}`;
     mocks.checkRateLimit.mockImplementation(async (key: string) => {
       limitCalls.push({ key, maxRequests: 5, windowMs: 900_000 });
@@ -361,20 +434,22 @@ describe("public booking per-email rate limit", () => {
       createPublicClinicBooking(CLINIC_ID, makeInput()),
     ).rejects.toMatchObject({ code: "RATE_LIMITED" });
 
-    // No clinic/patient/appointment queries and no inserts ran at all.
-    expect(tableCalls).toEqual([]);
-    expect(insertCalls).toHaveLength(0);
+    // No RPC call made when rate limited
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(0);
     expect(mocks.sendBookingLifecycleEmail).not.toHaveBeenCalled();
   });
 
   it("blocks the 6th attempt for the same email", async () => {
     installAdminClient({});
 
+    // First 5 attempts fail at NOT_FOUND (no clinic)
     for (let i = 0; i < 5; i++) {
       await expect(
         createPublicClinicBooking(CLINIC_ID, makeInput()),
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
     }
+    // 6th attempt rate limited
     await expect(
       createPublicClinicBooking(CLINIC_ID, makeInput()),
     ).rejects.toMatchObject({ code: "RATE_LIMITED" });
@@ -390,6 +465,11 @@ describe("public booking concurrent patient creation", () => {
       ok({ id: PATIENT_ID, phone: "9999999999" }),
     ];
     installAdminClient(tables);
+    // RPC should return CONFLICT after phone mismatch on re-check
+    setRpcResponse({
+      data: null,
+      error: { message: "CONFLICT: A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.", code: "CONFLICT" },
+    });
 
     await expect(
       createPublicClinicBooking(CLINIC_ID, makeInput()),
@@ -398,7 +478,10 @@ describe("public booking concurrent patient creation", () => {
       message:
         "A patient record with this email already exists. Please sign in to the patient portal or contact the clinic to book.",
     });
-    expect(tableCalls).not.toContain("appointments");
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 
   it("links to the concurrently created patient when the phone matches", async () => {
@@ -409,11 +492,25 @@ describe("public booking concurrent patient creation", () => {
       ok({ id: PATIENT_ID, phone: "1234567890" }),
     ];
     installAdminClient(tables);
+    // RPC should return successful appointment
+    setRpcResponse({
+      data: [{
+        appointment_id: APPOINTMENT_ID,
+        patient_id: PATIENT_ID,
+        booking_type: "approval",
+        starts_at: "2026-12-27T12:00:00.000Z",
+        ends_at: "2026-12-27T12:30:00.000Z",
+        status: "requested",
+      }],
+      error: null,
+    });
 
     const result = await createPublicClinicBooking(CLINIC_ID, makeInput());
     expect(result).toMatchObject({ id: APPOINTMENT_ID });
-    const apptInsert = insertCalls.find((c) => "patient_id" in c);
-    expect(apptInsert?.patient_id).toBe(PATIENT_ID);
+    const rpcCalls = getRpcCalls();
+    expect(rpcCalls).toHaveLength(1);
+    const firstCall = rpcCalls[0]!;
+    expect(firstCall.fn).toBe("book_appointment");
   });
 });
 

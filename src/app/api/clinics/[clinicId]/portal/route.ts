@@ -58,7 +58,7 @@ async function resolvePortalPatientIds(
     .eq("clinic_id", clinicId)
     .eq("portal_user_id", user.id)
     .is("deleted_at", null);
-  const emptyResult = Promise.resolve({ data: [] as { id: string }[] });
+  const emptyResult = Promise.resolve({ data: [] as { id: string }[], error: null });
   const byEmailQuery = user.emailConfirmed
     ? admin
         .from("patients")
@@ -68,10 +68,17 @@ async function resolvePortalPatientIds(
         .is("deleted_at", null)
     : emptyResult;
 
-  const [{ data: byUser }, { data: byEmail }] = await Promise.all([
+  const [
+    { data: byUser, error: byUserError },
+    { data: byEmail, error: byEmailError },
+  ] = await Promise.all([
     byUserQuery,
     byEmailQuery,
   ]);
+
+  if (byUserError || byEmailError) {
+    throw new AppError("INTERNAL_ERROR", "Unable to resolve patient records for portal.");
+  }
 
   const ids = new Set<string>();
   for (const row of byUser ?? []) ids.add(row.id as string);
