@@ -29,14 +29,13 @@ export default function GlobalError({
         <p className="mt-2.5 text-sm leading-relaxed text-coax-muted">
           An unexpected error occurred. Please try again.
         </p>
-        <form action={reset}>
-          <button
-            type="submit"
-            className="coax-glass-btn mt-7 inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover"
-          >
-            Try again
-          </button>
-        </form>
+        <button
+          type="button"
+          onClick={() => reset()}
+          className="coax-glass-btn mt-7 inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover"
+        >
+          Try again
+        </button>
       </div>
     </div>
   );
