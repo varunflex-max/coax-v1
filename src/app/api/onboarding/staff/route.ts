@@ -18,14 +18,18 @@ import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 export async function GET(request: NextRequest) {
   try {
+    // Rate limiting MUST run first in ALL code paths (no bypass)
     const ip = getClientIp(request);
     await checkRateLimit(`staff-verify:${ip}`, 20, 60_000);
+
     const rawCode = request.nextUrl.searchParams.get("code") ?? "";
     const parsed = redeemStaffCodeSchema.parse({ code: rawCode });
     const codeHash = hashRegistrationCode(parsed.code);
-    const admin = createSupabaseAdminClient();
 
-    const { data: invite, error } = await admin
+    const admin = createSupabaseAdminClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const adminAny = admin as any;
+    const { data: invite, error } = await adminAny
       .from("staff_registration_codes")
       .select("id, bound_role, expires_at, clinics!inner(id, name, slug, status, deleted_at)")
       .eq("code_hash", codeHash)
@@ -35,10 +39,18 @@ export async function GET(request: NextRequest) {
       .is("revoked_at", null)
       .maybeSingle();
 
+    // Treat any database error or missing invite as "code not found"
     if (error || !invite) {
-      throw new AppError(
-        "NOT_FOUND",
-        "This registration code is invalid, expired, or already used. Ask your Clinic Owner or Manager for a new code.",
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "NOT_FOUND",
+            message:
+              "This registration code is invalid, expired, or already used. Ask your Clinic Owner or Manager for a new code.",
+          },
+        },
+        { status: 404 },
       );
     }
 
@@ -70,7 +82,12 @@ export async function POST(request: NextRequest) {
     assertSameOrigin(request);
     const ip = getClientIp(request);
     await checkRateLimit(`staff-redeem-ip:${ip}`, 20, 60_000);
-    const body = await request.json();
+    let body: { acceptTerms?: unknown } & Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      throw new AppError("VALIDATION_ERROR", "Malformed JSON request body.");
+    }
     const user = await requireVerifiedUser();
     const admin = createSupabaseAdminClient();
     await ensureTermsAccepted({

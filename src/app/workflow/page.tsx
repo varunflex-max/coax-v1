@@ -67,7 +67,7 @@ export default function WorkflowPage() {
           </p>
           <div className="coax-layer-panel coax-delay-3 mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <Link
-              href="/site/brightsmile/book"
+              href="/demo"
               className="inline-flex h-9.5 items-center gap-1.5 rounded-full bg-coax-primary px-4 font-sans text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover"
             >
               <span>Try live booking flow</span>

@@ -304,7 +304,7 @@ export async function assertDentistAvailableForWindow(
 
   const { data: clinic, error: clinicErr } = await admin
     .from("clinics")
-    .select("id, timezone, status")
+    .select("id, timezone, status, subscription_id")
     .eq("id", clinicId)
     .is("deleted_at", null)
     .maybeSingle();
@@ -313,6 +313,14 @@ export async function assertDentistAvailableForWindow(
   }
   if (clinic.status !== "active") {
     throw new AppError("LOCKED", "Clinic is currently unavailable for booking.");
+  }
+  if (clinic.subscription_id) {
+    const lockReason = await fetchSubscriptionLockReason(
+      clinic.subscription_id as string,
+    );
+    if (lockReason) {
+      throw new AppError("LOCKED", "Clinic is currently unavailable for booking.");
+    }
   }
   const timeZone = (clinic.timezone as string) || "UTC";
 

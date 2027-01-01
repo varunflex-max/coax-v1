@@ -41,12 +41,14 @@ export async function GET() {
       memberships,
       payments,
     ] = await Promise.all([
-      supabase
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabase as any)
         .from("subscriptions")
         .select("id, plan_type, clinic_limit, pending_clinic_limit, status, trial_ends_at, current_period_end, cancel_at_period_end")
         .eq("owner_user_id", user.id)
         .maybeSingle(),
-      listUserClinics(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      listUserClinics() as Promise<Array<{ clinics: { id: string; name: string; slug: string; timezone: string; status: string } | null; roles: string[] } | any>>,
       listOwnerPayments(user.id),
     ]);
 
@@ -106,7 +108,12 @@ export async function POST(request: NextRequest) {
     const user = await requireVerifiedUser();
     await checkRateLimit(`owner-onboarding:user:${user.id}`, 20, 60_000);
 
-    const body = await request.json();
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      throw new AppError("VALIDATION_ERROR", "Malformed JSON request body.");
+    }
     const action =
       typeof body?.action === "string" ? body.action : "register_clinic";
 

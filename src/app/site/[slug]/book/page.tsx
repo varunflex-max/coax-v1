@@ -43,9 +43,12 @@ export default function ClinicBookingPage() {
     label: string;
   } | null>(null);
   const [slotsLoading, setSlotsLoading] = React.useState(false);
+  const [slotsRefreshKey, setSlotsRefreshKey] = React.useState(0);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [clinicLoadError, setClinicLoadError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
+  const [clinicNotFound, setClinicNotFound] = React.useState(false);
 
   const initialTreatment = searchParams.get("treatment") ?? "";
 
@@ -67,9 +70,25 @@ export default function ClinicBookingPage() {
 
   React.useEffect(() => {
     if (!slug) return;
+    setClinicLoadError(null);
     fetch(`/api/site/${encodeURIComponent(slug)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
+      .then(async (res) => {
+        if (!res.ok) {
+          if (res.status === 404) {
+            setClinicNotFound(true);
+          } else {
+            setClinicLoadError("Unable to load clinic booking details. Please refresh and try again.");
+          }
+          return null;
+        }
+        return res.json().catch(() => null);
+      })
       .then((json) => {
+        if (!json) return;
+        if (json?.ok && json.data?.unavailable) {
+          setClinicLoadError("This clinic is currently unavailable for online booking.");
+          return;
+        }
         if (json?.ok && json.data?.clinic?.id && !json.data?.unavailable) {
           setLiveClinicId(json.data.clinic.id);
           const clinicTz = json.data.clinic.timezone ?? null;
@@ -110,7 +129,7 @@ export default function ClinicBookingPage() {
         }
       })
       .catch(() => {
-        // No fallback - live data only
+        setClinicLoadError("Network error while loading clinic booking details. Please refresh and try again.");
       });
   }, [slug]);
 
@@ -153,7 +172,7 @@ export default function ClinicBookingPage() {
       });
 
     return () => controller.abort();
-  }, [liveClinicId, preferredDate, treatmentId, selectedTreatment?.isInstantBookable]);
+  }, [liveClinicId, preferredDate, treatmentId, selectedTreatment?.isInstantBookable, slotsRefreshKey]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -243,6 +262,11 @@ export default function ClinicBookingPage() {
       });
       const json = await res.json().catch(() => null);
       if (!json || !json.ok) {
+        const errCode = json?.error?.code;
+        if (errCode === "CONFLICT" || errCode === "SLOT_UNAVAILABLE") {
+          setSlotsRefreshKey((k) => k + 1);
+          setSelectedLiveSlot(null);
+        }
         setSubmitError(
           json?.error?.message ??
             "The booking server returned an unexpected response. Please try again.",
@@ -271,9 +295,38 @@ export default function ClinicBookingPage() {
     return (
       <div className="min-h-screen bg-coax-bg flex items-center justify-center">
         <div className="text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">Invalid Clinic</h1>
+          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">COAX Booking</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-coax-text sm:text-3xl">Invalid Clinic</h1>
           <p className="mt-2 text-coax-muted">Please visit a valid clinic website.</p>
         </div>
+      </div>
+    );
+  }
+
+  if (clinicNotFound) {
+    return (
+      <div className="coax-page-backdrop min-h-screen">
+        <header className="coax-glass sticky top-0 z-30 border-b border-coax-border/80">
+          <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+            <Link
+              href={`/site/${slug}`}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-coax-border bg-coax-surface px-3.5 text-xs font-semibold text-coax-primary shadow-2xs transition-colors hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 sm:min-h-9"
+            >
+              ← Back to {slug}
+            </Link>
+          </div>
+        </header>
+        <main className="animate-coax-fade-up mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+          <div className="text-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p>
+            <h1 className="font-display mt-1 text-3xl font-medium tracking-[-0.025em] text-coax-text sm:text-4xl">
+              Clinic Not Found
+            </h1>
+            <p className="mt-2 text-coax-muted">
+              This clinic website does not exist or is not available for booking.
+            </p>
+          </div>
+        </main>
       </div>
     );
   }
@@ -308,29 +361,28 @@ export default function ClinicBookingPage() {
         </div>
 
         {submittedType === "instant" && (
-          <Alert
-            tone="success"
-            title={
-              liveClinicId
-                ? "Appointment Confirmed"
-                : "Appointment Confirmed (Preview)"
-            }
-          >
+          <Alert tone="success" title="Appointment Confirmed">
             Your instant booking for{" "}
             <strong>{selectedTreatment?.name ?? "selected treatment"}</strong> on{" "}
             <strong>{preferredDate}</strong> at <strong>{slotOrWindow}</strong>{" "}
-            {liveClinicId
-              ? `is confirmed. A confirmation email has been sent to ${email}.`
-              : `has been staged. In production, a confirmation email is sent to ${email}.`}
+            {liveClinicTimezone ? `(${liveClinicTimezone}) ` : ""}
+            is confirmed. A confirmation email has been sent to {email}.
           </Alert>
         )}
 
         {submittedType === "approval" && (
           <Alert tone="warning" title="Appointment Request Submitted">
             Your request for <strong>{selectedTreatment?.name ?? "selected treatment"}</strong> on{" "}
-            <strong>{preferredDate}</strong> has been received with status{" "}
+            <strong>{preferredDate}</strong>
+            {liveClinicTimezone ? ` (${liveClinicTimezone})` : ""} has been received with status{" "}
             <strong>Requested</strong>. Clinic staff will review and confirm
             your dentist and exact time via email.
+          </Alert>
+        )}
+
+        {clinicLoadError && (
+          <Alert tone="danger" title="Booking Unavailable">
+            {clinicLoadError}
           </Alert>
         )}
 
@@ -461,6 +513,11 @@ export default function ClinicBookingPage() {
                     <fieldset className="space-y-1.5">
                       <legend className="text-sm font-medium text-coax-text">
                         Available Time Slots
+                        {liveClinicTimezone ? (
+                          <span className="ml-1.5 text-xs font-normal text-coax-subtle">
+                            ({liveClinicTimezone})
+                          </span>
+                        ) : null}
                       </legend>
                       {liveClinicId ? (
                         slotsLoading ? (
@@ -517,7 +574,11 @@ export default function ClinicBookingPage() {
                   ) : (
                     <Select
                       id="slotOrWindow"
-                      label="Preferred Time Window"
+                      label={
+                        liveClinicTimezone
+                          ? `Preferred Time Window (${liveClinicTimezone})`
+                          : "Preferred Time Window"
+                      }
                       value={slotOrWindow}
                       onChange={(e) => setSlotOrWindow(e.target.value)}
                       options={[
@@ -528,8 +589,35 @@ export default function ClinicBookingPage() {
                   )}
                 </div>
 
+                {fieldErrors.slotOrWindow && (
+                  <p role="alert" className="text-xs font-medium text-coax-danger">
+                    {fieldErrors.slotOrWindow}
+                  </p>
+                )}
+
                 <div className="flex justify-end pt-1">
-                  <Button type="button" onClick={() => setBookStep(2)}>
+                  <Button
+                    type="button"
+                    disabled={Boolean(clinicLoadError) || treatments.length === 0}
+                    onClick={() => {
+                      const step1Errors: Record<string, string> = {};
+                      if (!selectedTreatment) {
+                        step1Errors.treatmentId = "Please select a treatment.";
+                      }
+                      if (!preferredDate) {
+                        step1Errors.preferredDate = "Please select a date.";
+                      }
+                      if (selectedTreatment?.isInstantBookable && !selectedLiveSlot) {
+                        step1Errors.slotOrWindow = "Please select an available time slot.";
+                      }
+                      if (Object.keys(step1Errors).length > 0) {
+                        setFieldErrors(step1Errors);
+                        return;
+                      }
+                      setFieldErrors({});
+                      setBookStep(2);
+                    }}
+                  >
                     Next: Your Details →
                   </Button>
                 </div>
@@ -585,13 +673,20 @@ export default function ClinicBookingPage() {
                     type="button"
                     onClick={() => {
                       const step2Errors: Record<string, string> = {};
-                      if (!preferredDate) step2Errors.preferredDate = "Please select a date.";
-                      if (!slotOrWindow && selectedTreatment?.isInstantBookable) step2Errors.slotOrWindow = "Please select a time slot.";
-                      if (!slotOrWindow && !selectedTreatment?.isInstantBookable) step2Errors.slotOrWindow = "Please select a preferred window.";
+                      if (fullName.trim().length < 2) {
+                        step2Errors.fullName = "Full name is required.";
+                      }
+                      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+                        step2Errors.email = "Valid email is required.";
+                      }
+                      if (phone.trim().length < 6) {
+                        step2Errors.phone = "Phone number is required.";
+                      }
                       if (Object.keys(step2Errors).length > 0) {
                         setFieldErrors(step2Errors);
                         return;
                       }
+                      setFieldErrors({});
                       setBookStep(3);
                     }}
                   >
@@ -617,6 +712,7 @@ export default function ClinicBookingPage() {
                     <span className="text-coax-muted">Date &amp; Time</span>
                     <span className="font-semibold tabular-nums text-coax-text">
                       {preferredDate} · {slotOrWindow || (selectedTreatment?.isInstantBookable ? "Select a slot" : "Morning (Preferred)")}
+                      {liveClinicTimezone ? ` (${liveClinicTimezone})` : ""}
                     </span>
                   </div>
                   <div className="flex items-center justify-between px-4 py-3">

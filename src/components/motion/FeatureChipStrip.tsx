@@ -33,7 +33,7 @@ const FEATURES = [
     label: "Instant & approval booking",
     summary:
       "Routine cleanings confirm automatically from live dentist schedules; complex procedures route to front-desk approval.",
-    href: "/site/brightsmile/book",
+    href: "/demo",
     cta: "Try booking flow",
   },
   {

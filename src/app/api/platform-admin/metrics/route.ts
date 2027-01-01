@@ -19,11 +19,13 @@ export async function GET() {
       { count: appointmentsLast24h, error: apptError },
       { count: webhookEventsLast24h, error: webhookError },
     ] = await Promise.all([
-      admin
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (admin as any)
         .from("clinics")
         .select("status")
         .is("deleted_at", null),
-      admin
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (admin as any)
         .from("subscriptions")
         .select("status"),
       admin

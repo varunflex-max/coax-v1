@@ -41,11 +41,26 @@ export default function PatientPortalPage() {
       setError("Clinic identifier is missing from this URL.");
       return;
     }
+    setError(null);
     try {
       const siteRes = await fetch(`/api/site/${encodeURIComponent(slug)}`, {
         cache: "no-store",
       });
-      const siteJson = await siteRes.json();
+      const siteJson = await siteRes.json().catch(() => null);
+      if (!siteRes.ok || !siteJson?.ok) {
+        setError(
+          siteRes.status === 404
+            ? "This clinic website could not be found."
+            : siteJson?.error?.message ?? "Unable to load clinic portal.",
+        );
+        return;
+      }
+      if (siteJson.data?.unavailable) {
+        setError("This clinic portal is temporarily unavailable.");
+        setLiveClinicId(null);
+        setAppointments([]);
+        return;
+      }
       const cId = siteJson?.data?.clinic?.id as string | undefined;
       if (cId) setLiveClinicId(cId);
 
@@ -61,13 +76,17 @@ export default function PatientPortalPage() {
         const apptRes = await fetch(`/api/clinics/${cId}/portal`, {
           cache: "no-store",
         });
-        const apptJson = await apptRes.json();
-        if (apptJson.ok) {
-          setAppointments(apptJson.data ?? []);
+        const apptJson = await apptRes.json().catch(() => null);
+        if (!apptRes.ok || !apptJson?.ok) {
+          setError(
+            apptJson?.error?.message ?? "Unable to load your appointments.",
+          );
+          return;
         }
+        setAppointments(apptJson.data ?? []);
       }
     } catch {
-      // Ignore if unauthenticated
+      setError("Network error while loading the patient portal. Please try again.");
     }
   }, [slug]);
 
@@ -98,10 +117,15 @@ export default function PatientPortalPage() {
   }
 
   async function handleSignOut() {
-    const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signOut();
-    setUserEmail(null);
-    setAppointments([]);
+    setError(null);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      await supabase.auth.signOut();
+      setUserEmail(null);
+      setAppointments([]);
+    } catch {
+      setError("Unable to sign out right now. Please try again.");
+    }
   }
 
   async function handleConfirmCancel() {
@@ -117,9 +141,9 @@ export default function PatientPortalPage() {
           action: "cancel",
         }),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Unable to cancel appointment.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setError(json?.error?.message ?? "Unable to cancel appointment.");
         return;
       }
       setCancelTarget(null);

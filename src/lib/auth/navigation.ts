@@ -58,12 +58,6 @@ const ALL_ADMIN_NAV_ITEMS: AdminNavItem[] = [
     requiredPermission: "subscription:manage",
     group: "Account",
   },
-  {
-    label: "Account Security",
-    hrefSuffix: "/settings/security",
-    requiredPermission: "subscription:manage",
-    group: "Account",
-  },
 ];
 
 /** Fixed render order for sidebar sections. */

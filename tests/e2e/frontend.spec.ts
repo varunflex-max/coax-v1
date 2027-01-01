@@ -36,7 +36,10 @@ test.describe("COAX V1 Stage 6 frontend journeys", () => {
     await expect(page.getByText(/Bright Smile Dental Clinic/i)).toHaveCount(0);
 
     await page.goto("/site/brightsmile/book");
-    await expect(page.getByLabel(/Full Name/i)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Clinic Not Found/i }),
+    ).toBeVisible();
+    await expect(page.getByText(/does not exist or is not available for booking/i)).toBeVisible();
   });
 
   test("clinic admin and platform admin require authentication (BUG-001)", async ({

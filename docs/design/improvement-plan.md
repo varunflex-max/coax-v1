@@ -7,7 +7,7 @@ Audit of the existing Next.js 15 / Tailwind v4 frontend (no functional changes).
 What already works well
 
 - Next.js 15 App Router with React 19, Tailwind CSS v4, Zod validation.
-- Real business logic preserved: Supabase auth, clinic RBAC (`hasClinicPermission`), API routes, Razorpay checkout, Brevo email, pagination, ConfirmDialog focus management.
+- Real business logic preserved: Supabase auth, clinic RBAC (`hasClinicPermission`), API routes, Razorpay checkout, Resend email, pagination, ConfirmDialog focus management.
 - Reusable UI layer already exists: `Button`, `Primitives` (Card, StatusBadge, Alert, EmptyState), `FormControls` (Input, Select, Textarea), `ConfirmDialog`, `AdminShell`.
 - Data tables keep a desktop table plus a mobile card list; forms use labelled fields with hints/errors; dialogs trap focus and restore it on close.
 - Clinical safety rules are encoded (AllergyAlertBanner, role-gated nav, zero clinical access on platform admin).

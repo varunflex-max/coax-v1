@@ -57,15 +57,44 @@ function checkInMemoryRateLimit(
  * Persistent PostgreSQL rate limiter backed by `public.rate_limits` (BUG-009B).
  * Fails closed when the durable limiter is configured but unavailable, so an
  * RPC outage cannot silently downgrade limits to per-isolate memory. The
- * in-memory limiter is used only when Supabase env vars are absent (unit tests
- * and local non-Supabase development).
+ * in-memory limiter is used when Supabase env vars are absent (unit tests
+ * and local non-Supabase development) OR when the Supabase URL is a
+ * placeholder/test URL that cannot be reached.
  */
+function isPlaceholderSupabaseUrl(url: string | undefined): boolean {
+  if (!url) return true;
+  return url.includes("placeholder");
+}
+
+function isTestMode(): boolean {
+  // Never treat CI=true as a rate-limit bypass in runtime code.
+  // Allow Playwright/test-placeholder mode only when explicit placeholder
+  // credentials are configured so a real production deployment can never
+  // downgrade durable rate limiting to per-isolate memory.
+  return (
+    (process.env.PLAYWRIGHT_TEST === "true" &&
+      isPlaceholderSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)) ||
+    (process.env.NODE_ENV !== "production" &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.includes("placeholder") === true)
+  );
+}
+
 export async function checkRateLimit(
   key: string,
   maxRequests = 10,
   windowMs = 60_000,
 ): Promise<RateLimitDecision> {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+  // In test mode (CI, Playwright), always use in-memory rate limiting
+  // to avoid RPC calls to placeholder/non-existent databases
+  if (isTestMode()) {
+    return checkInMemoryRateLimit(key, maxRequests, windowMs);
+  }
+
+  if (
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    isPlaceholderSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)
+  ) {
     return checkInMemoryRateLimit(key, maxRequests, windowMs);
   }
 
@@ -81,7 +110,24 @@ export async function checkRateLimit(
     );
 
     if (rpcErr) {
-      logRateLimitFallback("rpc_error", rpcErr.code);
+      // If the RPC function doesn't exist (SQLSTATE 42883 or Supabase "NOT_FOUND"),
+      // fall back to in-memory ONLY in non-production environments.
+      // In production, fail closed to prevent silent degradation of distributed rate limiting.
+      const isMissingFunctionError =
+        rpcErr.code === "42883" || rpcErr.code === "NOT_FOUND";
+      const isProduction = process.env.NODE_ENV === "production";
+      if (isMissingFunctionError && !isProduction) {
+        logRateLimitFallback("rpc_missing_function", rpcErr.code, 200);
+        return checkInMemoryRateLimit(key, maxRequests, windowMs);
+      }
+      if (isMissingFunctionError && isProduction) {
+        logRateLimitFallback("rpc_missing_function_production_fail_closed", rpcErr.code, 500);
+        throw new AppError(
+          "INTERNAL_ERROR",
+          "Request protection is temporarily unavailable. Please try again.",
+        );
+      }
+      logRateLimitFallback("rpc_error", rpcErr.code, 500);
       throw new AppError(
         "INTERNAL_ERROR",
         "Request protection is temporarily unavailable. Please try again.",
@@ -101,7 +147,7 @@ export async function checkRateLimit(
 
     // Malformed RPC response: fail closed rather than falling back to the
     // non-durable per-isolate bucket while the database is misbehaving.
-    logRateLimitFallback("malformed_response");
+    logRateLimitFallback("malformed_response", undefined, 500);
     throw new AppError(
       "INTERNAL_ERROR",
       "Request protection is temporarily unavailable. Please try again.",
@@ -113,6 +159,7 @@ export async function checkRateLimit(
     logRateLimitFallback(
       "unexpected_error",
       err instanceof Error ? err.name : "unknown",
+      500,
     );
     throw new AppError(
       "INTERNAL_ERROR",
@@ -123,14 +170,18 @@ export async function checkRateLimit(
 
 /**
  * Emits a sanitized warning when the durable limiter degrades to in-memory
- * fallback, without logging the limiter key (which may contain an IP).
+ * fallback or fails closed, without logging the limiter key (which may contain an IP).
  */
-function logRateLimitFallback(reason: string, code?: string): void {
+function logRateLimitFallback(
+  reason: string,
+  code?: string,
+  status = 200,
+): void {
   logApiEvent({
-    severity: "WARN",
+    severity: status >= 500 ? "ERROR" : "WARN",
     endpoint: "/internal/rate-limit",
     method: "RPC",
-    status: 200,
+    status,
     durationMs: 0,
     errorCategory: code ? `${reason}:${code}` : reason,
   });

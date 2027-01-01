@@ -12,13 +12,16 @@ export interface ActiveSubscriptionSummary {
   status: string;
   trial_ends_at?: string | null;
   current_period_end?: string | null;
+  cancel_at_period_end?: boolean | null;
+  lockReason?: string | null;
 }
 
-const CLINIC_COUNTS = [1, 2, 3, 4, 5];
+const CLINIC_COUNTS = [1, 2, 3, 4, 5] as const;
 
 export function SubscriptionOptions({
   subscription,
   canAct,
+  termsAccepted = true,
   busy,
   onStartTrial,
   onStartPaidCheckout,
@@ -27,6 +30,7 @@ export function SubscriptionOptions({
 }: {
   subscription: ActiveSubscriptionSummary | null;
   canAct: boolean;
+  termsAccepted?: boolean;
   busy: boolean;
   onStartTrial: () => Promise<void> | void;
   onStartPaidCheckout: (
@@ -59,6 +63,7 @@ export function SubscriptionOptions({
   const periodEndMs = subscription?.current_period_end
     ? Date.parse(subscription.current_period_end)
     : null;
+  const isTrialExpired = subscription?.lockReason === "trial_expired";
   const isPaidActive =
     subscription?.status === "active" &&
     (subscription.plan_type === "monthly" ||
@@ -95,11 +100,16 @@ export function SubscriptionOptions({
               }
             />
           </div>
-          {subscription.plan_type === "trial" && subscription.trial_ends_at && (
+          {subscription.plan_type === "trial" && subscription.trial_ends_at && !isTrialExpired && (
             <p className="mt-1 text-xs text-coax-muted">
               Trial ends{" "}
               {new Date(subscription.trial_ends_at).toLocaleDateString()}
             </p>
+          )}
+          {isTrialExpired && (
+            <div className="mt-2 rounded-md border border-coax-danger-border bg-coax-danger-bg px-2.5 py-2 text-xs text-coax-danger">
+              Your 7-day trial has ended. Choose a plan to restore full access.
+            </div>
           )}
           {subscription.plan_type !== "trial" && subscription.current_period_end && (
             <p className="mt-1 text-xs text-coax-muted">
@@ -115,7 +125,7 @@ export function SubscriptionOptions({
               {onClearPendingUpgrade && (
                 <button
                   type="button"
-                  disabled={!canAct || busy}
+                  disabled={!canAct || !termsAccepted || busy}
                   onClick={() => void onClearPendingUpgrade()}
                   className="font-medium text-coax-primary underline hover:no-underline disabled:opacity-50"
                 >
@@ -147,9 +157,13 @@ export function SubscriptionOptions({
             you are ready — your data stays put.
           </p>
           <div className="mt-3">
-            {subscription?.plan_type === "trial" ? (
+            {subscription?.plan_type === "trial" && !isTrialExpired ? (
               <p className="text-xs font-medium text-coax-primary">
                 Your trial is active.
+              </p>
+            ) : isTrialExpired ? (
+              <p className="text-xs font-medium text-coax-danger">
+                Your trial has ended. Choose a plan to restore access.
               </p>
             ) : isPaidActive ? (
               <p className="text-xs text-coax-subtle">
@@ -159,7 +173,7 @@ export function SubscriptionOptions({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!canAct || busy}
+                disabled={!canAct || !termsAccepted || busy}
                 onClick={() => void onStartTrial()}
               >
                 {busy ? "Activating…" : "Start free trial"}
@@ -239,21 +253,21 @@ export function SubscriptionOptions({
           <div className="mt-3 space-y-2">
             <Button
               size="sm"
-              disabled={!canAct || busy}
+              disabled={!canAct || !termsAccepted || busy}
               onClick={() => void onStartPaidCheckout(paidPlanType, clinicLimit)}
               className="w-full whitespace-nowrap"
             >
               {busy
                 ? "Opening checkout…"
                 : isPaidActive
-                  ? "Pay for this plan"
-                  : `Continue to payment · $${selectedPriceUsd} USD`}
+                ? "Pay for this plan"
+                : `Continue to payment · $${selectedPriceUsd} USD`}
             </Button>
             {canUpgradeSize && onUpgradeClinicSize && (
               <Button
                 size="sm"
                 variant="outline"
-                disabled={!canAct || busy}
+                disabled={!canAct || !termsAccepted || busy}
                 onClick={() => void onUpgradeClinicSize(clinicLimit)}
                 className="w-full whitespace-nowrap"
               >

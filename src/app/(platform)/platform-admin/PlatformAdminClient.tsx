@@ -154,7 +154,7 @@ export function PlatformAdminClient({
           </div>
           <Link
             href="/"
-            className="inline-flex h-9 items-center rounded-full border border-coax-border-input bg-coax-surface px-4 text-xs font-semibold text-coax-text shadow-2xs transition-colors hover:bg-coax-bg"
+            className="inline-flex min-h-11 items-center rounded-full border border-coax-border-input bg-coax-surface px-4 text-xs font-semibold text-coax-text shadow-2xs transition-colors hover:bg-coax-bg sm:min-h-0 sm:h-9"
           >
             Exit to Landing
           </Link>

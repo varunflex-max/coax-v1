@@ -43,7 +43,7 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/site/brightsmile" className="hover:text-coax-primary">
+              <Link href="/demo" className="hover:text-coax-primary">
                 Example Clinic Site
               </Link>
             </li>

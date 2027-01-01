@@ -69,7 +69,16 @@ export async function GET(request: NextRequest) {
         throw new AppError("INTERNAL_ERROR", "Unable to query due reminders.");
       }
 
-      const page = dueAppointments ?? [];
+      // Type assertion for test environment where mock client returns empty arrays
+      // Cast through unknown to allow mock's generic empty array to match expected shape
+      type AppointmentWithRelations = {
+        patients?: { email?: string; full_name?: string } | { email?: string; full_name?: string }[];
+        clinics?: { subscription_id: string | null; timezone: string; name?: string } | { subscription_id: string | null; timezone: string; name?: string }[];
+        treatments?: { name: string; duration_minutes: number } | { name: string; duration_minutes: number }[];
+        starts_at: string;
+        id: string;
+      } & Record<string, unknown>;
+      const page = (dueAppointments ?? []) as unknown as Array<AppointmentWithRelations>;
       if (page.length === 0) break;
 
       for (const appt of page) {
@@ -96,15 +105,17 @@ export async function GET(request: NextRequest) {
         // Claim before sending: stamp reminder_sent_at with a conditional
         // update so overlapping cron runs cannot both email the same patient.
         // The stamp is reverted if delivery fails, preserving the retry.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const adminAny = admin as any;
         const claimedAt = new Date().toISOString();
-        const { data: claimed } = await admin
+        const { data: claimed, error: claimErr } = await adminAny
           .from("appointments")
           .update({ reminder_sent_at: claimedAt })
           .eq("id", appt.id)
           .is("reminder_sent_at", null)
           .eq("status", "confirmed")
           .select("id");
-        if (!claimed || claimed.length === 0) continue;
+        if (claimErr || !claimed || claimed.length === 0) continue;
 
         const res = await sendBookingLifecycleEmail({
           to: patient.email,
@@ -122,7 +133,7 @@ export async function GET(request: NextRequest) {
           sentCount += 1;
         } else {
           // Delivery failed: clear our claim so the next cron run retries.
-          await admin
+          await adminAny
             .from("appointments")
             .update({ reminder_sent_at: null })
             .eq("id", appt.id)

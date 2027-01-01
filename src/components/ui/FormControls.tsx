@@ -70,7 +70,7 @@ export function Input({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-10 sm:h-8.5 px-3 ${CONTROL_BASE} ${
+        className={`min-h-11 sm:min-h-0 sm:h-8.5 px-3 ${CONTROL_BASE} ${
           error ? "border-coax-danger focus:border-coax-danger focus:ring-coax-danger/20" : "border-coax-border-input"
         } ${className}`}
         {...props}
@@ -150,7 +150,7 @@ export function Select({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`h-10 sm:h-8.5 px-3 ${CONTROL_BASE} ${
+        className={`min-h-11 sm:min-h-0 sm:h-8.5 px-3 ${CONTROL_BASE} ${
           error ? "border-coax-danger focus:border-coax-danger focus:ring-coax-danger/20" : "border-coax-border-input"
         } ${className}`}
         {...props}

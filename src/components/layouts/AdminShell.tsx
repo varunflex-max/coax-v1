@@ -145,14 +145,72 @@ export function AdminShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = React.useState(true);
+
+  React.useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsDesktopViewport(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
   const mobileMenuBtnRef = React.useRef<HTMLButtonElement>(null);
+  const sidebarRef = React.useRef<HTMLElement>(null);
+  const sidebarCloseBtnRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
     if (!mobileOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const trigger = mobileMenuBtnRef.current;
+    const sidebar = sidebarRef.current;
+
+    // Move focus into the drawer so keyboard and screen-reader users land
+    // inside the dialog instead of behind the scrim.
+    sidebarCloseBtnRef.current?.focus();
+
+    function getFocusable(): HTMLElement[] {
+      if (!sidebar) return [];
+      return Array.from(
+        sidebar.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter(
+        (el) =>
+          el.getAttribute("aria-hidden") !== "true" &&
+          el.tabIndex !== -1 &&
+          !el.hasAttribute("disabled"),
+      );
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !sidebar?.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !sidebar?.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = prevOverflow;
       trigger?.focus();
     };
@@ -180,23 +238,15 @@ export function AdminShell({
     "subscription:manage",
   );
 
-  // Close the mobile drawer on Escape so keyboard users are never trapped.
-  React.useEffect(() => {
-    if (!mobileOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setMobileOpen(false);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileOpen]);
-
   async function handleSignOut() {
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
     router.push("/");
   }
 
-  const navItems = getVisibleAdminNavItems(activeRoles);
+  const navItems = getVisibleAdminNavItems(activeRoles).filter(
+    (item) => item.hrefSuffix !== "/settings/security",
+  );
   const basePath = `/site/${clinic.slug}/admin`;
 
   const groupedNav = ADMIN_NAV_GROUP_ORDER.map((group) => ({
@@ -321,7 +371,13 @@ export function AdminShell({
 
           {/* Translucent Deep Forest Teal sidebar rail (#173D38 @ 93% + blur) */}
           <aside
+            ref={sidebarRef}
             id="admin-sidebar"
+            role={mobileOpen ? "dialog" : undefined}
+            aria-modal={mobileOpen ? true : undefined}
+            aria-label={mobileOpen ? "Clinic navigation" : undefined}
+            aria-hidden={!mobileOpen && !isDesktopViewport ? true : undefined}
+            inert={!mobileOpen && !isDesktopViewport ? true : undefined}
             className={`fixed inset-y-0 left-0 z-40 w-68 shadow-2xl transition-transform duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
               mobileOpen ? "translate-x-0" : "-translate-x-full pointer-events-none lg:pointer-events-auto lg:translate-x-0"
             } coax-glass-sidebar shrink-0 border-r px-2.5 py-3.5 text-[#f4f3ee] lg:sticky lg:top-[4.25rem] lg:block lg:h-fit lg:max-h-[calc(100vh-5.25rem)] lg:w-56 lg:overflow-y-auto lg:rounded-2xl lg:border lg:transition-none`}
@@ -337,10 +393,11 @@ export function AdminShell({
                 </p>
               </div>
               <button
+                ref={sidebarCloseBtnRef}
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#f4f3ee]/75 hover:bg-white/10 hover:text-white"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[#f4f3ee]/75 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38]"
               >
                 <svg
                   aria-hidden="true"
@@ -376,7 +433,7 @@ export function AdminShell({
                             href={href}
                             onClick={() => setMobileOpen(false)}
                             aria-current={isActive ? "page" : undefined}
-                            className={`group relative flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,box-shadow,transform,border-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            className={`group relative flex min-h-11 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,box-shadow,transform,border-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0 ${
                               isActive
                                 ? "coax-nav-indicator border border-[#9cb4ab]/40 bg-white/12 text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_rgba(0,0,0,0.35)]"
                                 : "border border-transparent text-[#f4f3ee]/72 hover:translate-x-0.5 hover:bg-white/8 hover:text-[#f4f3ee]"
@@ -398,11 +455,18 @@ export function AdminShell({
               ))}
             </nav>
 
-            <div className="mt-6 border-t border-white/10 pt-4">
+            <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
+              <Link
+                href="/settings/security"
+                onClick={() => setMobileOpen(false)}
+                className="flex min-h-11 items-center rounded-2xl px-3 py-2 text-xs font-medium text-[#f4f3ee]/75 hover:bg-white/8 hover:text-[#f4f3ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
+              >
+                Account security
+              </Link>
               <Link
                 href={`/site/${clinic.slug}/book`}
                 onClick={() => setMobileOpen(false)}
-                className="coax-arrow-nudge coax-glass-btn flex items-center justify-between rounded-2xl border border-[#9cb4ab]/28 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/16"
+                className="coax-arrow-nudge coax-glass-btn flex min-h-11 items-center justify-between rounded-2xl border border-[#9cb4ab]/28 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
               >
                 <span>Public booking link</span>
                 <svg

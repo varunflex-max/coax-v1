@@ -4,6 +4,7 @@ import type { ClinicRole } from "@/lib/auth/roles";
 import type { SubscriptionLockReason } from "@/modules/subscriptions/status";
 import { fetchSubscriptionLockReason } from "@/server/authorization/rbac";
 import { getOptionalUser, type AuthenticatedUser } from "@/server/auth/session";
+import { AppError } from "@/server/errors/app-error";
 
 export interface ClinicSummaryItem {
   id: string;
@@ -95,7 +96,8 @@ export async function resolveClinicAdminPageContext(
     .from("clinic_memberships")
     .select("clinics!inner(id, name, slug, timezone, status)")
     .eq("user_id", user.id)
-    .eq("status", "active");
+    .eq("status", "active")
+    .is("clinics.deleted_at", null);
 
   const userClinics: ClinicSummaryItem[] = (allMemberships ?? [])
     .map((m) => {
@@ -112,9 +114,20 @@ export async function resolveClinicAdminPageContext(
     .filter((c): c is ClinicSummaryItem => Boolean(c));
 
   // Mirror the API guard exactly so the shell can explain a 423 before it hits.
-  const subscriptionIssue: SubscriptionLockReason | null = clinic.subscription_id
-    ? await fetchSubscriptionLockReason(clinic.subscription_id)
-    : null;
+  let subscriptionIssue: SubscriptionLockReason | null = null;
+  if (clinic.subscription_id) {
+    try {
+      subscriptionIssue = await fetchSubscriptionLockReason(
+        clinic.subscription_id,
+      );
+    } catch (err) {
+      if (err instanceof AppError && err.code === "LOCKED") {
+        subscriptionIssue = "subscription_locked";
+      } else {
+        throw err;
+      }
+    }
+  }
 
   return {
     status: "ok",

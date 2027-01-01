@@ -30,12 +30,17 @@ export default function StaffOnboardingPage() {
   React.useEffect(() => {
     try {
       const supabase = createSupabaseBrowserClient();
-      supabase.auth.getUser().then(({ data }) => {
-        if (data.user?.email) {
-          setAuthUserEmail(data.user.email);
-          setEmail(data.user.email);
-        }
-      });
+      supabase.auth
+        .getUser()
+        .then(({ data }) => {
+          if (data.user?.email) {
+            setAuthUserEmail(data.user.email);
+            setEmail(data.user.email);
+          }
+        })
+        .catch(() => {
+          // Ignore network errors while pre-filling email from existing session.
+        });
     } catch {
       // Supabase public env not configured
     }

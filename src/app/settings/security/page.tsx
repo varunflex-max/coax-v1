@@ -2,7 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { StepUpDialog } from "@/components/auth/StepUpDialog";
+import {
+  StepUpDialog,
+  isStepUpRequiredResponse,
+} from "@/components/auth/StepUpDialog";
 import { AppHeader } from "@/components/shell/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/FormControls";
@@ -48,6 +51,9 @@ export default function AccountSecurityPage() {
   const [stepUpOpen, setStepUpOpen] = React.useState(false);
   const [pendingUnenrollFactor, setPendingUnenrollFactor] =
     React.useState<string | null>(null);
+  const [stepUpRetry, setStepUpRetry] = React.useState<(() => void) | null>(
+    null,
+  );
 
   const loadStatus = React.useCallback(async () => {
     setLoading(true);
@@ -91,6 +97,13 @@ export default function AccountSecurityPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setStepUpRetry(() => () => {
+            void handleEnroll();
+          });
+          setStepUpOpen(true);
+          return;
+        }
         setError(json?.error?.message ?? "Unable to start MFA enrollment.");
         return;
       }
@@ -119,6 +132,13 @@ export default function AccountSecurityPage() {
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
+        if (isStepUpRequiredResponse(res.status, json)) {
+          setStepUpRetry(() => () => {
+            void verifyFactor(factorId, enteredCode);
+          });
+          setStepUpOpen(true);
+          return;
+        }
         setError(json?.error?.message ?? "Invalid authenticator code.");
         return;
       }
@@ -400,12 +420,17 @@ export default function AccountSecurityPage() {
         onCancel={() => {
           setStepUpOpen(false);
           setPendingUnenrollFactor(null);
+          setStepUpRetry(null);
         }}
         onVerified={() => {
           const factorId = pendingUnenrollFactor;
+          const retry = stepUpRetry;
           setStepUpOpen(false);
           setPendingUnenrollFactor(null);
-          if (factorId) {
+          setStepUpRetry(null);
+          if (retry) {
+            retry();
+          } else if (factorId) {
             void handleUnenroll(factorId);
           } else {
             void loadStatus();

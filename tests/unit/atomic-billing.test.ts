@@ -276,8 +276,8 @@ describe("atomic billing fulfillment migration and callers", () => {
 
   it("webhook requires payment id and calls both atomic RPCs", () => {
     expect(webhook).toContain('reason: "missing_payment_id"');
-    expect(webhook).toContain('admin.rpc(\n      "fulfill_upgrade_payment"');
-    expect(webhook).toContain('admin.rpc(\n      "fulfill_subscription_payment"');
+    expect(webhook).toContain('adminAny.rpc(\n      "fulfill_upgrade_payment"');
+    expect(webhook).toContain('adminAny.rpc(\n      "fulfill_subscription_payment"');
     expect(webhook).toContain("resolveMidCycleUpgradePricing");
     expect(webhook).toContain("noteFromClinicLimit: notes.fromClinicLimit");
     expect(webhook).not.toContain("claimPaymentRedemption");

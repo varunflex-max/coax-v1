@@ -4,14 +4,11 @@ import {
   createSupabaseAdminClient,
   createSupabaseServerClient,
 } from "@/lib/supabase/server";
-import { MAX_CLINICS_PER_ACCOUNT } from "@/modules/contracts";
-import { detectSubscriptionLock } from "@/modules/subscriptions/status";
 import {
   requireAuthenticatedUser,
   requireVerifiedUser,
 } from "@/server/auth/session";
 import { AppError } from "@/server/errors/app-error";
-import { recordClinicAuditEvent } from "@/server/logging/audit";
 
 /** True when `timeZone` is an IANA zone Intl can resolve (e.g. "Asia/Kolkata"). */
 export function isValidIanaTimeZone(timeZone: string): boolean {

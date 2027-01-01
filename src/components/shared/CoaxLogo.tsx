@@ -1,4 +1,5 @@
 import * as React from "react";
+import Image from "next/image";
 
 /**
  * Centralized official COAX wordmark.
@@ -32,14 +33,16 @@ export function CoaxLogo({
   }[size];
 
   return (
-    <img
+    <Image
       src={src}
       alt={alt}
       width={1200}
       height={221}
+      priority={priority}
+      unoptimized
       decoding="async"
       fetchPriority={priority ? "high" : undefined}
-      className={`block w-auto shrink-0 select-none object-contain ${heightClass} ${className}`}
+      className={`block w-auto max-w-full shrink-0 select-none object-contain ${heightClass} ${className}`}
     />
   );
 }

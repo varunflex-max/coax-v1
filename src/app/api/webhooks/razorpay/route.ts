@@ -58,6 +58,8 @@ type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
 
 async function handleSubscriptionEvent(
   admin: AdminClient,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  adminAny: any,
   eventType: string,
   payload: RazorpayWebhookPayload,
 ): Promise<Record<string, unknown>> {
@@ -78,7 +80,7 @@ async function handleSubscriptionEvent(
   // COAX V1 does not create Razorpay Subscriptions API objects. If such events
   // are ever subscribed, guard transitions so a stale event cannot reactivate
   // a cancelled subscription or move one backwards.
-  let updateQuery = admin
+  let updateQuery = adminAny
     .from("subscriptions")
     .update({ status: nextStatus })
     .eq("razorpay_subscription_id", subId);
@@ -99,7 +101,7 @@ async function handleSubscriptionEvent(
 
   if (updatedSub?.id) {
     if (nextStatus === "cancelled") {
-      const { error: lockErr } = await admin
+      const { error: lockErr } = await adminAny
         .from("clinics")
         .update({ status: "locked" })
         .eq("subscription_id", updatedSub.id)
@@ -123,6 +125,8 @@ async function handleSubscriptionEvent(
  */
 async function handlePaidOrderEvent(
   admin: AdminClient,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  adminAny: any,
   eventType: string,
   payload: RazorpayWebhookPayload,
 ): Promise<Record<string, unknown>> {
@@ -195,7 +199,7 @@ async function handlePaidOrderEvent(
       return { ignored: true, reason: "invalid_upgrade_limit" };
     }
 
-    const { data: sub, error: subErr } = await admin
+    const { data: sub, error: subErr } = await adminAny
       .from("subscriptions")
       .select(
         "id, owner_user_id, plan_type, clinic_limit, pending_clinic_limit, status, current_period_end",
@@ -244,7 +248,7 @@ async function handlePaidOrderEvent(
       return { ignored: true, reason: "upgrade_amount_mismatch" };
     }
 
-    const { data: rpcData, error: rpcErr } = await admin.rpc(
+    const { data: rpcData, error: rpcErr } = await adminAny.rpc(
       "fulfill_upgrade_payment",
       {
         p_subscription_id: sub.id,
@@ -325,7 +329,7 @@ async function handlePaidOrderEvent(
     }
     if (!owner) return { ignored: true, reason: "owner_not_found" };
 
-    const { data: rpcData, error: rpcErr } = await admin.rpc(
+    const { data: rpcData, error: rpcErr } = await adminAny.rpc(
       "fulfill_subscription_payment",
       {
         p_owner_user_id: notes.ownerUserId,
@@ -390,6 +394,8 @@ export async function POST(request: NextRequest) {
       `${eventType}:${createHash("sha256").update(rawBody).digest("hex")}`;
 
     const admin = createSupabaseAdminClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const adminAny = admin as any;
 
     // Idempotency guard against already-completed duplicate deliveries.
     // The event is recorded only after processing succeeds, so a transient
@@ -408,9 +414,9 @@ export async function POST(request: NextRequest) {
 
     let outcome: Record<string, unknown>;
     if (eventType.startsWith("subscription.")) {
-      outcome = await handleSubscriptionEvent(admin, eventType, payload);
+      outcome = await handleSubscriptionEvent(admin, adminAny, eventType, payload);
     } else if (eventType === "order.paid" || eventType === "payment.captured") {
-      outcome = await handlePaidOrderEvent(admin, eventType, payload);
+      outcome = await handlePaidOrderEvent(admin, adminAny, eventType, payload);
     } else {
       // payment.failed, refunds, chargebacks and other events do not grant or
       // revoke entitlements automatically in V1; finance/admin handles refunds
@@ -418,9 +424,11 @@ export async function POST(request: NextRequest) {
       outcome = { ignored: true, reason: "unhandled_event" };
     }
 
-    const { error: insertEventErr } = await admin.from("webhook_events").insert({
+    const { error: insertEventErr } = await adminAny.from("webhook_events").insert({
       id: eventId,
       event_type: eventType,
+      status: outcome.ignored === true ? "ignored" : "processed",
+      processed_at: new Date().toISOString(),
     });
 
     if (insertEventErr) {

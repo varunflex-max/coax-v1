@@ -24,6 +24,15 @@ jobs:
       NEXT_PUBLIC_ROOT_DOMAIN: coax.com
       NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+      RAZORPAY_KEY_ID: rzp_test_placeholder
+      RAZORPAY_KEY_SECRET: placeholder
+      RAZORPAY_WEBHOOK_SECRET: placeholder
+      RESEND_API_KEY: re_placeholder
+      RESEND_FROM_EMAIL: no-reply@coax.com
+      RESEND_FROM_NAME: COAX
+      CRON_SECRET: placeholder-cron-secret
+      STEP_UP_SECRET: placeholder-step-up-secret-at-least-32-chars-long
     steps:
       - uses: actions/checkout@v4
 
@@ -46,3 +55,21 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Cloudflare Worker build check
+        run: npx opennextjs-cloudflare build
+        env:
+          # Additional env vars needed for Worker build
+          NEXT_PUBLIC_APP_URL: https://ci.coax.example
+          NEXT_PUBLIC_ROOT_DOMAIN: coax.com
+          NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
+          RAZORPAY_KEY_ID: rzp_test_placeholder
+          RAZORPAY_KEY_SECRET: placeholder
+          RAZORPAY_WEBHOOK_SECRET: placeholder
+          RESEND_API_KEY: re_placeholder
+          RESEND_FROM_EMAIL: no-reply@coax.com
+          RESEND_FROM_NAME: COAX
+          CRON_SECRET: placeholder-cron-secret
+          STEP_UP_SECRET: placeholder-step-up-secret-at-least-32-chars-long

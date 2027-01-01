@@ -8,7 +8,7 @@
 ## 2. Existing Technical Stack (Preserved)
 - **Framework:** Next.js `15.3.2` (App Router) with React `19.1.0` and TypeScript `5.8.3`
 - **Styling:** Tailwind CSS `4.1.7` (`@import "tailwindcss";` in `src/app/globals.css`)
-- **Validation & Backend:** Zod `3.25.30`, Supabase (`@supabase/ssr`, `@supabase/supabase-js`), Brevo (transactional email), Razorpay (USD billing)
+- **Validation & Backend:** Zod `3.25.30`, Supabase (`@supabase/ssr`, `@supabase/supabase-js`), Resend (transactional email), Razorpay (USD billing)
 - **Monitoring & Testing:** `WebVitalsReporter`, Vitest, Playwright
 - **Hosting:** Cloudflare Workers via `@opennextjs/cloudflare`, with an hourly Cron Trigger for reminders
 - **Out of Scope in V1:** Offline-first/PWA features (no offline providers or sync)

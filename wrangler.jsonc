@@ -28,5 +28,39 @@
   ],
   "triggers": {
     "crons": ["0 * * * *"]
+  },
+  "env": {
+    "staging": {
+      "name": "coax-healthcare1-staging",
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "coax-healthcare1-staging"
+        }
+      ],
+      "triggers": {
+        "crons": ["0 * * * *"]
+      }
+    },
+    "production": {
+      "name": "coax-healthcare1",
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS"
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "coax-healthcare1"
+        }
+      ],
+      "triggers": {
+        "crons": ["0 * * * *"]
+      }
+    }
   }
 }

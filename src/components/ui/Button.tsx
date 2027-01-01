@@ -29,10 +29,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  // Compact SaaS density across viewports while keeping touch-friendly mobile controls.
-  sm: "h-9 sm:h-7.5 px-2.5 text-xs",
-  md: "h-10 sm:h-8.5 px-3 text-[13px]",
-  lg: "h-10.5 sm:h-9.5 px-4 text-[13px]",
+  // Compact SaaS density on desktop while maintaining 44px touch targets on mobile.
+  sm: "min-h-11 sm:min-h-0 sm:h-7.5 px-2.5 text-xs",
+  md: "min-h-11 sm:min-h-0 sm:h-8.5 px-3 text-[13px]",
+  lg: "min-h-11 sm:min-h-0 sm:h-9.5 px-4 text-[13px]",
 };
 
 export function Button({

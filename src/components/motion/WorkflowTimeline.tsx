@@ -11,7 +11,7 @@ const STEPS = [
     detail: "Books 24/7 from your clinic link—no app, no password.",
     expanded:
       "Patients choose a treatment, pick a real-time open slot from your dentist schedules, and receive an instant email confirmation or request receipt.",
-    href: "/site/brightsmile/book",
+    href: "/demo",
     cta: "Try booking flow",
     icon: (
       <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">

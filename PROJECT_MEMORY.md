@@ -1,6 +1,6 @@
 # COAX V1 — Persistent Project Memory
 
-> **Last updated:** 2026-12-25  
+> **Last updated:** 2027-01-02  
 > **Companion files:** [AGENTS.md](./AGENTS.md) · [docs/SKILLS_INDEX.md](./docs/SKILLS_INDEX.md) · [PRODUCTION-READINESS-REPORT.md](./PRODUCTION-READINESS-REPORT.md)
 
 ---
@@ -62,7 +62,7 @@ Modular monolith on **Next.js 15 App Router**, deployed to **Cloudflare Workers*
 │   └── server/              # auth (session, step-up), authorization (page-context, rbac),
 │                            #   errors, http, logging (api-logger, audit), rate-limit
 ├── supabase/
-│   ├── migrations/          # 0001–0013 SQL migrations (NOTE: duplicate migrations/migrations/ subfolder exists!)
+│   ├── migrations/          # 0001–0019 SQL migrations (single canonical tree; duplicate copies removed)
 │   └── ops/                 # enable_webhook_cleanup_cron.sql, razorpay_reconciliation.sql
 └── tests/
     ├── e2e/                 # Playwright specs (foundation, frontend, qa-stage11/12/15)
@@ -123,11 +123,12 @@ Modular monolith on **Next.js 15 App Router**, deployed to **Cloudflare Workers*
 
 ## 6. Database, APIs, Authentication & Integrations
 
-- **Database:** Supabase Postgres with Row Level Security (RLS) across tenant tables; migrations `0001`–`0013` in `supabase/migrations/`:
-  - `0001_extensions_and_types`, `0002_core_tables_and_indexes`, `0003_rls_and_security`, `0004_rls_and_security_hardening`, `0005_stage12_security_and_performance`, `0006_security_and_rpc_hardening`, `0007_webhook_events_ttl_cleanup`, `0008_storage_buckets_and_policies`, `0009_profiles_co_member_read`, `0010_security_hardening_and_verification_layers`, `0011_audit_security_improvements`, `0012_clinical_visit_draft_id`, `0013_payments_and_cancellation`.
+- **Database:** Supabase Postgres with Row Level Security (RLS) across tenant tables; migrations `0001`–`0019` in `supabase/migrations/`:
+  - `0001_extensions_and_types`, `0002_core_tables_and_indexes`, `0003_rls_and_security`, `0004_rls_and_security_hardening`, `0005_stage12_security_and_performance`, `0006_security_and_rpc_hardening`, `0007_webhook_events_ttl_cleanup`, `0008_storage_buckets_and_policies`, `0009_profiles_co_member_read`, `0010_security_hardening_and_verification_layers`, `0011_audit_security_improvements`, `0012_clinical_visit_draft_id`, `0013_payments_and_cancellation`, `0014_audit_log_and_retention_hardening`, `0015_audit_security_and_billing_hardening`, `0016_atomic_billing_fulfillment`, `0017_restore_locked_clinic_owner_access`, `0018_revoke_rls_auto_enable_exec`, `0019_harden_patient_document_storage_policies`.
+  - `0016_atomic_billing_fulfillment` adds atomic billing RPCs; `0017_restore_locked_clinic_owner_access` restores owner access to locked clinics; `0018_revoke_rls_auto_enable_exec` revokes client EXECUTE on `public.rls_auto_enable()` (matching the migration already applied on live Supabase); `0019_harden_patient_document_storage_policies` hardens `patient-documents` Storage RLS (excludes receptionist from clinical docs, allows dentist delete, enforces active-clinic/owner semantics via `auth_has_clinic_role`) and is not yet applied live.
 - **Auth:** Supabase Auth with `@supabase/ssr` cookies, MFA (`/api/auth/mfa`), step-up auth (`/api/auth/step-up`, `StepUpDialog.tsx`), password reset, email verification resend.
 - **Clinical safety:** `AllergyAlertBanner` pinned above patient tabs; Receptionists blocked from Clinical Visits; `/platform-admin` has zero clinical/patient data access.
-- **Email:** Brevo (transactional email; note helper folder is still named `src/lib/resend/client.ts` — verify before renaming).
+- **Email:** Resend (transactional email; server-only adapter at `src/lib/resend/client.ts`; env vars `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME`; `RESEND_API_KEY` is required by the production readiness guard in `src/lib/env.ts`).
 - **Payments:** Razorpay USD one-time Orders (raw `fetch`, no SDK); HMAC-verified webhooks at `/api/webhooks/razorpay` with idempotency and authoritative order re-fetch; reconciliation SQL in `supabase/ops/razorpay_reconciliation.sql`.
 - **Cron:** Hourly Cloudflare Workers trigger (`"0 * * * *"` in `wrangler.jsonc`) hitting appointment reminders with timing-safe secret; webhook TTL cleanup cron needs manual `pg_cron` setup (`supabase/ops/enable_webhook_cleanup_cron.sql`).
 - **Observability:** Web Vitals reporter (`src/components/shell/WebVitalsReporter.tsx` → `/api/telemetry/vitals`), API logger, immutable audit log (migration `0005`), `/api/health` and `/api/health/ready`.
@@ -163,28 +164,31 @@ npm run cf-typegen   # wrangler types --env-interface CloudflareEnv cloudflare-e
   - `lint`: 0 errors, 2 pre-existing unused-import warnings (`portal/route.ts`, `scheduling/service.ts`)
   - `vitest`: 70/70 passed (14 files at that time; now 16 unit + 1 integration file present)
   - `build`: pass
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` on pull requests, pushes to `main`, and manual dispatch.
 - **Recent git history (`main`):**
   - `8e16344` — `feat(ui): deep forest teal palette, selective glass, editorial type, and layered motion`
   - `e1c868c` — `feat(ui): redesign COAX V1 design system, motion layer, and app routes`
   - `ed46411` / `846132f` / `2af8226` — `Update wrangler.jsonc`
-- **Current uncommitted WIP (as of 2026-12-25):** 19 modified UI/animation files (`globals.css`, `Motion.tsx`, `Button.tsx`, `Primitives.tsx`, `AdminShell.tsx`, `AppHeader.tsx`, `StepUpDialog.tsx`, `ConfirmDialog.tsx`, `FormControls.tsx`, `CookieConsentBanner.tsx`, landing/clinic/admin/onboarding/legal pages), plus `ANIMATION-IMPLEMENTATION-SUMMARY.md`, `.agents/skills/`, `skills/`, and duplicate `supabase/migrations/migrations/`.
+- **Current uncommitted WIP (as of 2026-12-25):** 19 modified UI/animation files (`globals.css`, `Motion.tsx`, `Button.tsx`, `Primitives.tsx`, `AdminShell.tsx`, `AppHeader.tsx`, `StepUpDialog.tsx`, `ConfirmDialog.tsx`, `FormControls.tsx`, `CookieConsentBanner.tsx`, landing/clinic/admin/onboarding/legal pages), plus `ANIMATION-IMPLEMENTATION-SUMMARY.md`, `.agents/skills/`, and `skills/`. Duplicate migration folders (`migrations/`, `supabase/migrations/migrations/`) are confirmed absent as of 2026-12-28.
 
 ---
 
 ## 9. Known Issues, Technical Debt & Pending Work
 
 1. **Production blockers (external/operator):**
-   - Apply pending Supabase migrations (notably `0005`+ and verify up to `0013` on live DB) and enable `pg_cron` for webhook cleanup (`supabase/ops/enable_webhook_cleanup_cron.sql`).
-   - Live sandbox testing for Razorpay (keys + webhook secret) and Brevo email delivery.
-   - Seeded staging DB (`brightsmile` clinic + treatments) needed for Playwright booking/admin E2E and live cross-tenant RLS write tests.
+   - Apply `0019_harden_patient_document_storage_policies.sql` on live Supabase after reviewing storage policy state. Migrations through `0018` (including live `0018_revoke_rls_auto_enable_exec`) are applied; live seeded RLS and authenticated Playwright E2E checks passed, but live Storage RLS denied owner upload/list/delete for both `patient-documents` and `clinic-assets`, so storage policies need DB-level inspection/application.
+   - Live Razorpay testing is blocked: configured `RAZORPAY_KEY_ID` is a live key (`rzp_live_`) and the API returned 401 authentication failed; no order/charge was attempted. Resend test succeeded only with `onboarding@resend.dev` (from) because the configured `RESEND_FROM_EMAIL` domain is unverified. Verify sender domain DNS/SPF/DKIM/DMARC.
+   - Temporary staging cleanup is partially blocked: service-role deletes removed patients/clinical visits/memberships and temp storage objects, but 2 E2E clinics, 2 subscriptions, 3 auth users/profiles, and 5 append-only `clinic_activity_logs` rows remain on live Supabase. Service-role deletion fails because `clinic_activity_logs` is append-only and its FK from `clinics` is `ON DELETE RESTRICT`; account deletion also fails because `actor_user_id` FK `ON DELETE SET NULL` fires the append-only UPDATE trigger. Clean up via Supabase SQL editor (delete test rows with triggers temporarily disabled as postgres) and consider fixing the append-only trigger to allow only `actor_user_id` to be nulled on profile deletion.
    - Automated DB backups/PITR not yet configured.
    - Field Core Web Vitals and alert delivery not live-verified.
+   - Cloudflare staging / `--test-scheduled` cron verification not yet run.
 2. **Working tree & repo hygiene:**
    - Uncommitted UI/animation changes on `main` (per `ANIMATION-IMPLEMENTATION-SUMMARY.md`, QA checklist items are still unchecked).
-   - Duplicate nested folder `supabase/migrations/migrations/` mirrors `supabase/migrations/` — inspect and clean up deliberately (with user approval).
-   - `skills/` archive sits in the repo root (large; consider adding to `.gitignore` or moving outside repo after confirming).
-   - `src/lib/resend/client.ts` naming vs Brevo integration (minor naming debt).
+   - Duplicate migration folders (`migrations/`, `supabase/migrations/migrations/`) were removed; `supabase/migrations/` is the single canonical path (as of 2026-12-28).
+   - `skills/` archive sits in the repo root (large; `/skills/` is listed in `.gitignore`; consider moving outside the repo after confirming).
    - `.claude/worktrees/` and `claude/*` branches exist from prior sessions.
+3. **Remediation completed (tasks 1–14, verified locally by code inspection/tests only unless noted):**
+   - Fail-closed auth guards; DST time conversion; reminder cron pagination; CSRF/IP hardening; query error surfacing; atomic billing RPCs (`0016`); owner locked-clinic RLS fix (`0017`); public booking phone-match + hashed per-email rate limit; GitHub Actions CI workflow (`.github/workflows/ci.yml` runs `npm ci`, typecheck, lint, test, build) and production env readiness guard (`REQUIRED_PRODUCTION_ENV_VARS` in `src/lib/env.ts`); docs alignment; WCAG AA contrast tokens, stable dialog focus, `next/image` logo; Storage RLS hardening (`0019`); login default post-auth redirect now resolves the user's clinic admin instead of marketing home; onboarding fake staging removal + mobile drawer focus trap/44px targets; patient soft-delete update guard and onboarding pending-upgrade cancel. Final checks: typecheck, lint (0 warnings), unit tests (28 files / 214 tests), production build.
 
 ---
 
@@ -224,7 +228,7 @@ npm run cf-typegen   # wrangler types --env-interface CloudflareEnv cloudflare-e
 - **Regression tests:** `tests/unit/security-audit-fixes.test.ts` (5 tests).
 - **Verified after changes:** `npm run typecheck` pass; `npm run lint` pass; `npm test` 109/109 passed (18 files); `npm run build` pass; `npm audit` 0 vulnerabilities.
 - **Documented, not changed (need approval/decision):** CSP `'unsafe-inline'` requires nonce CSP; RLS `activity_logs_staff_insert` allows client-side audit inserts (needs migration + service-role write path); `getClientIp` fallback trust outside Cloudflare; rate-limiter in-memory fallback on RPC outage; leave-reason visibility via `leave_requests_read`; public booking email-based patient linkage; duplicate `supabase/migrations/migrations/` cleanup.
-- **External verification pending:** live cross-tenant RLS tests and Razorpay sandbox E2E; confirm migrations through `0013` are applied on Supabase.
+- **External verification status (2026-12-28):** Live Supabase migrations through `0018` applied; seeded PostgREST RLS checks passed (tenant isolation, receptionist clinical-visit denial 403, owner locked-clinic helper); authenticated Playwright E2E passed for owner A, owner B cross-tenant denial, and receptionist A (no Clinical Visits tab, direct API 403). Resend delivery verified only via `onboarding@resend.dev`; configured sender domain unverified. Razorpay blocked by invalid/live key 401. Live Storage RLS probe failed (owner upload 403; list/download empty; delete forbidden) and `0019` remains unapplied. Cleanup leftovers and append-only/account-deletion interaction are documented in Section 9 item 1.
 
 ### Follow-up fixes applied (same day, owner requested remaining fixes)
 - Migration `0014_audit_log_and_retention_hardening.sql`: revokes client INSERT/UPDATE/DELETE on `clinic_activity_logs` (drops `activity_logs_staff_insert`); `recordClinicAuditEvent()` now writes via service-role admin client. `cleanup_webhook_events()` preserves `payment:%` markers.

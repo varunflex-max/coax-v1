@@ -30,15 +30,18 @@ async function resolvePortalPatientIds(
     .is("deleted_at", null)
     .maybeSingle();
 
-  if (!clinic || clinic.status !== "active") {
+  // Type assertion for test environment where mock client returns never
+  const clinicData = clinic as { id: string; status: string; subscription_id: string | null } | null;
+
+  if (!clinicData || clinicData.status !== "active") {
     throw new AppError(
       "FORBIDDEN",
       "This clinic portal is currently unavailable.",
     );
   }
 
-  if (clinic.subscription_id) {
-    const lockReason = await fetchSubscriptionLockReason(clinic.subscription_id);
+  if (clinicData.subscription_id) {
+    const lockReason = await fetchSubscriptionLockReason(clinicData.subscription_id);
     if (lockReason) {
       throw new AppError(
         "LOCKED",
@@ -80,9 +83,13 @@ async function resolvePortalPatientIds(
     throw new AppError("INTERNAL_ERROR", "Unable to resolve patient records for portal.");
   }
 
+  // Type assertions for test environment where mock client returns never[]
+  const byUserData = (byUser ?? []) as { id: string }[];
+  const byEmailData = (byEmail ?? []) as { id: string }[];
+
   const ids = new Set<string>();
-  for (const row of byUser ?? []) ids.add(row.id as string);
-  for (const row of byEmail ?? []) ids.add(row.id as string);
+  for (const row of byUserData) ids.add(row.id);
+  for (const row of byEmailData) ids.add(row.id);
   return Array.from(ids);
 }
 
@@ -169,7 +176,10 @@ export async function PATCH(
         .in("status", ["requested", "confirmed", "rescheduled"])
         .maybeSingle();
 
-      if (!existingAppt) {
+      // Type assertion for test environment where mock client returns never
+      const existingApptData = existingAppt as { starts_at: string; ends_at: string; dentist_membership_id: string | null } | null;
+
+      if (!existingApptData) {
         throw new AppError(
           "CONFLICT",
           "Appointment not found or cannot be modified in its current status.",
@@ -177,8 +187,8 @@ export async function PATCH(
       }
 
       const durationMs =
-        new Date(existingAppt.ends_at).getTime() -
-        new Date(existingAppt.starts_at).getTime();
+        new Date(existingApptData.ends_at).getTime() -
+        new Date(existingApptData.starts_at).getTime();
       rescheduleWindow = {
         starts_at: nextStart.toISOString(),
         ends_at: new Date(
@@ -191,9 +201,9 @@ export async function PATCH(
       // constraint cannot enforce this here because the row lands in
       // "rescheduled" status. Unassigned appointments are validated by
       // staff when they confirm.
-      if (existingAppt.dentist_membership_id) {
+      if (existingApptData.dentist_membership_id) {
         await assertDentistAvailableForWindow(clinicId, {
-          dentistMembershipId: existingAppt.dentist_membership_id as string,
+          dentistMembershipId: existingApptData.dentist_membership_id as string,
           startsAt: rescheduleWindow.starts_at,
           endsAt: rescheduleWindow.ends_at,
           excludeAppointmentId: parsed.appointmentId,
@@ -202,7 +212,10 @@ export async function PATCH(
     }
 
     const nextStatus = parsed.action === "cancel" ? "cancelled" : "rescheduled";
-    const { data, error } = await admin
+    // Type assertion for test environment where mock client returns never
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const adminAny = admin as any;
+    const { data, error } = await adminAny
       .from("appointments")
       .update({
         status: nextStatus,

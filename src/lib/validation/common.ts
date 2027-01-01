@@ -10,6 +10,36 @@ export type ActionErrorCode =
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
+export const RESERVED_CLINIC_SLUGS = new Set([
+  "admin",
+  "api",
+  "app",
+  "auth",
+  "billing",
+  "clinics",
+  "dashboard",
+  "demo",
+  "features",
+  "legal",
+  "login",
+  "logout",
+  "onboarding",
+  "platform-admin",
+  "portal",
+  "pricing",
+  "privacy",
+  "register",
+  "reset-password",
+  "settings",
+  "signup",
+  "site",
+  "staff",
+  "support",
+  "terms",
+  "workflow",
+  "www",
+]);
+
 export const clinicSlugSchema = z
   .string()
   .trim()
@@ -19,6 +49,10 @@ export const clinicSlugSchema = z
   .regex(
     /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
     "Clinic slug may only contain lowercase letters, numbers, and hyphens.",
+  )
+  .refine(
+    (slug) => !RESERVED_CLINIC_SLUGS.has(slug),
+    "This clinic slug is reserved. Please choose another.",
   );
 
 export const uuidSchema = z.string().uuid("Invalid identifier.");

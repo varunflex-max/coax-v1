@@ -96,28 +96,55 @@ export function toErrorResponse(
     );
   }
 
-  if (err instanceof AppError) {
-    if (err.status >= 500) {
+  // Check for AppError using instanceof first, then fallback to name check
+  // (instanceof can fail across module boundaries in Next.js)
+  const isAppError =
+    err instanceof AppError ||
+    (err && typeof err === "object" && "name" in err && err.name === "AppError" && "code" in err && "status" in err);
+
+  if (isAppError) {
+    const appErr = err as AppError;
+    if (appErr.status >= 500) {
       logApiEvent({
         severity: "ERROR",
         endpoint: context?.endpoint ?? "unknown",
         method: context?.method ?? "UNKNOWN",
-        status: err.status,
+        status: appErr.status,
         durationMs: 0,
         requestId: context?.requestId,
-        errorCategory: err.code,
+        errorCategory: appErr.code,
       });
     }
     return NextResponse.json(
       {
         ok: false,
         error: {
-          code: err.code,
-          message: err.message,
-          fieldErrors: err.fieldErrors,
+          code: appErr.code,
+          message: appErr.message,
+          fieldErrors: appErr.fieldErrors,
         },
       },
-      { status: err.status },
+      { status: appErr.status },
+    );
+  }
+
+  // Only treat PostgREST PGRST116 (0 rows returned by .single()) as 404,
+  // and never return raw database/PostgREST error messages to the client.
+  if (
+    err &&
+    typeof err === "object" &&
+    "code" in err &&
+    (err as Record<string, unknown>).code === "PGRST116"
+  ) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: {
+          code: "NOT_FOUND",
+          message: "Resource not found.",
+        },
+      },
+      { status: 404 },
     );
   }
 

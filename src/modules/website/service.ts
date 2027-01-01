@@ -55,6 +55,7 @@ export const updateWebsiteConfigSchema = z.object({
  */
 export async function getPublicClinicWebsite(slug: string) {
   const admin = createSupabaseAdminClient();
+
   const { data: clinic, error } = await admin
     .from("clinics")
     .select("id, name, slug, timezone, phone, email, address, status, subscription_id")
@@ -187,11 +188,14 @@ export async function upsertClinicTreatment(clinicId: string, input: unknown) {
         .eq("id", parsed.id)
         .eq("clinic_id", clinicId)
         .select("*")
-        .single()
+        .maybeSingle()
     : await supabase.from("treatments").insert(payload).select("*").single();
 
-  if (error || !data) {
+  if (error) {
     throw new AppError("INTERNAL_ERROR", "Unable to save treatment.");
+  }
+  if (!data) {
+    throw new AppError("NOT_FOUND", "Treatment not found for this clinic.");
   }
 
   await recordClinicAuditEvent({

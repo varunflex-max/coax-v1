@@ -1,6 +1,6 @@
 # COAX V1 — Development & Operations Guide
 
-COAX V1 is a cloud-based, multi-tenant Dental Clinic Management SaaS built as a **Modular Monolith** on Next.js, React, TypeScript, Tailwind CSS, Supabase (PostgreSQL + Auth + Storage), Zod, Brevo (transactional email), and Razorpay (USD subscription billing). It is hosted on **Cloudflare Workers** via the OpenNext adapter.
+COAX V1 is a cloud-based, multi-tenant Dental Clinic Management SaaS built as a **Modular Monolith** on Next.js, React, TypeScript, Tailwind CSS, Supabase (PostgreSQL + Auth + Storage), Zod, Resend (transactional email), and Razorpay (USD subscription billing). It is hosted on **Cloudflare Workers** via the OpenNext adapter.
 
 > **Authoritative Project Docs:**
 > - [coax-v1.md](coax-v1.md) — Canonical project reference
@@ -41,10 +41,10 @@ Copy `.env.example` to `.env.local` for local development:
 cp .env.example .env.local
 ```
 
-Populate `.env.local` with your **development** Supabase project credentials (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), `BREVO_*`, and `RAZORPAY_*` test keys.
+Populate `.env.local` with your **development** Supabase project credentials (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`), `RESEND_*`, and `RAZORPAY_*` test keys.
 
 - **Browser-safe (`NEXT_PUBLIC_*`):** App URL, root domain, Supabase URL, and Supabase anon key.
-- **Server-only:** `SUPABASE_SERVICE_ROLE_KEY`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `CRON_SECRET`. Never expose these in client components or commit `.env*.local`.
+- **Server-only:** `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `CRON_SECRET`, and `STEP_UP_SECRET`. The production readiness guard in `src/lib/env.ts` fails closed when any variable in `REQUIRED_PRODUCTION_ENV_VARS` is missing: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RESEND_API_KEY`, `CRON_SECRET`, and `STEP_UP_SECRET`. Never expose these in client components or commit `.env*.local`.
 
 For local Cloudflare Worker preview, copy `.dev.vars.example` to `.dev.vars` (git-ignored) and add the runtime secrets the Worker needs. Production secrets are configured in Cloudflare Workers, not in version control.
 
@@ -84,7 +84,7 @@ For local Cloudflare Worker preview, copy `.dev.vars.example` to `.dev.vars` (gi
 │   ├── components/              # UI, layouts, billing, shared clinical alert banner
 │   ├── lib/
 │   │   ├── env.ts               # Zod-validated public/server env separation
-│   │   ├── brevo/               # Server-only Brevo transactional email adapter
+│   │   ├── resend/              # Server-only Resend transactional email adapter
 │   │   ├── razorpay/            # Server order client + browser checkout helper
 │   │   ├── supabase/            # Browser client vs server/admin clients
 │   │   ├── auth/                # 9-role definitions & RBAC permission helper

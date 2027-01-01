@@ -25,7 +25,13 @@ export function redactSensitiveFields(
   for (const [key, value] of Object.entries(input)) {
     if (SENSITIVE_KEY_PATTERN.test(key)) {
       sanitized[key] = "[REDACTED]";
-    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+    } else if (Array.isArray(value)) {
+      sanitized[key] = value.map((item) =>
+        item && typeof item === "object" && !Array.isArray(item)
+          ? redactSensitiveFields(item as Record<string, unknown>)
+          : item,
+      );
+    } else if (value && typeof value === "object") {
       sanitized[key] = redactSensitiveFields(value as Record<string, unknown>);
     } else {
       sanitized[key] = value;

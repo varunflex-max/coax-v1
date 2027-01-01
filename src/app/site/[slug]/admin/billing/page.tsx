@@ -71,8 +71,8 @@ export default function AdminBillingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "start_trial", acceptTerms: true }),
       });
-      const json = await res.json();
-      if (!json?.ok) {
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
         setError(json?.error?.message ?? "Unable to activate 7-day trial.");
         return;
       }
@@ -159,8 +159,8 @@ export default function AdminBillingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "clear_pending_upgrade" }),
       });
-      const json = await res.json();
-      if (!json?.ok) {
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
         setError(json?.error?.message ?? "Unable to cancel pending upgrade.");
         return;
       }
@@ -183,8 +183,8 @@ export default function AdminBillingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "cancel_subscription" }),
       });
-      const json = await res.json();
-      if (!json?.ok) {
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
         setError(json?.error?.message ?? "Unable to cancel subscription.");
         return;
       }
@@ -237,7 +237,7 @@ export default function AdminBillingPage() {
       return;
     }
     fetch("/api/onboarding/owner", { cache: "no-store" })
-      .then((res) => res.json())
+      .then((res) => res.json().catch(() => null))
       .then((json) => {
         if (!json?.ok) {
           setError(json?.error?.message ?? "Unable to load billing status.");

@@ -218,7 +218,7 @@ export function InteractivePreviewStage() {
                         className={`flex w-full cursor-pointer items-center justify-between rounded-full px-3 py-1.5 text-left text-xs transition-all duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           isActive
                             ? "coax-apple-badge border border-[#c8dcd4]/40 bg-white/18 font-semibold text-white"
-                            : "text-white/82 hover:bg-white/10 hover:text-white"
+                            : "text-coax-on-primary-muted hover:bg-white/10 hover:text-white"
                         }`}
                       >
                         <span>{tab.label}</span>
@@ -235,7 +235,7 @@ export function InteractivePreviewStage() {
             </div>
 
             <div className="mt-6 rounded-xl border border-white/18 bg-white/10 p-3 text-[11px]">
-              <p className="text-white/80">Isolation</p>
+              <p className="text-coax-on-primary-muted">Isolation</p>
               <p className="mt-0.5 font-semibold text-white">
                 {CLINICS.length} of 5 clinics
               </p>
@@ -468,7 +468,7 @@ export function InteractivePreviewStage() {
                 </div>
 
                 <Link
-                  href="/site/brightsmile"
+                  href="/demo"
                   className="coax-glass-btn inline-flex h-10 w-fit items-center gap-2 rounded-full bg-coax-primary px-5 text-xs font-semibold text-white hover:bg-coax-primary-hover"
                 >
                   Open live clinic site →

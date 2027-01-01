@@ -79,7 +79,7 @@ export function PricingShowcase() {
         "Everything included in the free trial",
         `Covers ${clinicCount} isolated clinic${clinicCount > 1 ? "s" : ""}`,
         "Structured SOAP notes with strict RBAC",
-        "Automated reminders & email receipts",
+        "Automated appointment reminders",
       ],
     },
     {
@@ -189,7 +189,7 @@ export function PricingShowcase() {
                   {plan.suffix && (
                     <span
                       className={`ml-1 text-xs font-normal ${
-                        isMonthly ? "text-white/75" : "text-coax-subtle"
+                        isMonthly ? "text-coax-on-primary-muted" : "text-coax-subtle"
                       }`}
                     >
                       {plan.suffix}
@@ -199,7 +199,7 @@ export function PricingShowcase() {
 
                 <p
                   className={`mt-1 text-xs ${
-                    isMonthly ? "text-white/75" : "text-coax-muted"
+                    isMonthly ? "text-coax-on-primary-muted" : "text-coax-muted"
                   }`}
                 >
                   {plan.durationLabel} · {plan.maxClinicsLabel}
@@ -207,7 +207,7 @@ export function PricingShowcase() {
 
                 <ul
                   className={`mt-4 space-y-1.5 text-xs ${
-                    isMonthly ? "text-white/85" : "text-coax-muted"
+                    isMonthly ? "text-coax-on-primary-muted" : "text-coax-muted"
                   }`}
                 >
                   {plan.features.slice(0, 3).map((feat) => (

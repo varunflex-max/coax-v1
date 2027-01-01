@@ -32,8 +32,12 @@ interface OwnerSubscription {
   id: string;
   plan_type: string;
   clinic_limit: number;
+  pending_clinic_limit?: number | null;
   status: string;
   trial_ends_at: string | null;
+  current_period_end?: string | null;
+  cancel_at_period_end?: boolean | null;
+  lockReason?: string | null;
 }
 
 export default function OwnerOnboardingPage() {
@@ -251,6 +255,7 @@ export default function OwnerOnboardingPage() {
         clinic_limit: activated.clinic_limit,
         status: activated.status,
         trial_ends_at: null,
+        current_period_end: activated.current_period_end ?? null,
       });
       setSuccess(
         `Payment received. Your ${activated.plan_type === "six_month" ? "6-month" : "1-month"} plan is active for ${activated.clinic_limit} clinic${activated.clinic_limit > 1 ? "s" : ""}.`,
@@ -259,6 +264,30 @@ export default function OwnerOnboardingPage() {
       setError(
         err instanceof Error ? err.message : "Could not complete paid checkout.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearPendingUpgrade() {
+    setError(null);
+    setSuccess(null);
+    setBusy(true);
+    try {
+      const res = await fetch("/api/onboarding/owner", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear_pending_upgrade" }),
+      });
+      const json = await res.json();
+      if (!json?.ok) {
+        setError(json?.error?.message ?? "Unable to cancel pending upgrade.");
+        return;
+      }
+      setSubscription(json.data);
+      setSuccess("Pending clinic tier upgrade cancelled.");
+    } catch {
+      setError("Unable to cancel pending upgrade.");
     } finally {
       setBusy(false);
     }
@@ -281,6 +310,7 @@ export default function OwnerOnboardingPage() {
         clinic_limit: activated.clinic_limit,
         status: activated.status,
         trial_ends_at: null,
+        current_period_end: activated.current_period_end ?? null,
       });
       setSuccess(
         `Payment received. Your plan now covers ${activated.clinic_limit} clinics.`,
@@ -323,21 +353,7 @@ export default function OwnerOnboardingPage() {
     }
 
     if (!authUser) {
-      setClinics((prev) => [
-        ...prev,
-        {
-          id: `clinic-${Date.now()}`,
-          slug: parsedSlug.data,
-          name: clinicName.trim(),
-          timezone,
-          status: "active",
-        },
-      ]);
-      setClinicName("");
-      setSlug("");
-      setSuccess(
-        `Clinic "${clinicName.trim()}" staged in UI preview. Sign in above to persist to Supabase.`,
-      );
+      setError("Sign in or create an account to register your clinic.");
       return;
     }
 
@@ -526,7 +542,11 @@ export default function OwnerOnboardingPage() {
                       variant={authMode === mode ? "primary" : "outline"}
                       onClick={() => {
                         if (mode === "login") {
-                          router.push("/login");
+                          router.push(
+                            nextPath && nextPath !== "/"
+                              ? `/login?next=${encodeURIComponent(nextPath)}`
+                              : "/login",
+                          );
                           return;
                         }
                         setAuthMode(mode);
@@ -596,6 +616,16 @@ export default function OwnerOnboardingPage() {
         {/* Page 2: Choose Trial or Paid Subscription */}
         {step === 2 && (
           <div className="animate-coax-fade-up space-y-4">
+            {error && (
+              <div className="mb-4">
+                <Alert tone="danger">{error}</Alert>
+              </div>
+            )}
+            {success && (
+              <div className="mb-4">
+                <Alert tone="success">{success}</Alert>
+              </div>
+            )}
             <Card
               title="2. Choose Trial or Paid Subscription (USD)"
               description="Start a 7-day free trial or configure a paid clinic-size program (1–5 clinics)"
@@ -610,10 +640,12 @@ export default function OwnerOnboardingPage() {
             <SubscriptionOptions
               subscription={subscription}
               canAct={Boolean(authUser)}
+              termsAccepted={termsAccepted}
               busy={busy}
               onStartTrial={handleStartTrial}
               onStartPaidCheckout={handleStartPaidCheckout}
               onUpgradeClinicSize={handleUpgradeClinicSize}
+              onClearPendingUpgrade={handleClearPendingUpgrade}
             />
             {!authUser && (
               <div className="mt-3 rounded-xl border border-coax-warning-border bg-coax-warning-bg px-3.5 py-2.5 text-xs text-coax-warning">

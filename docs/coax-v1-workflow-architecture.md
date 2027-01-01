@@ -18,7 +18,7 @@ This document explains how **COAX V1** works in everyday language. Each diagram 
 | **Rectangle** | An action performed by a person or by COAX |
 | **Diamond** | A yes/no question that chooses the next path |
 | **Cylinder** | Information saved in the COAX database |
-| **Dashed box** | An external service (Razorpay or Brevo email) |
+| **Dashed box** | An external service (Razorpay or Resend email) |
 | **Arrow label** | The answer or event that moves the workflow forward |
 
 ### Key Terms in Plain English
@@ -167,7 +167,7 @@ flowchart TD
   Mode -- "Unavailable" --> Unavail["Show unavailable &\nclinic contact info"]
   Mode -- "Approval required" --> Req["Enter preferred window\n(no slot reserved)"]
   Req --> SaveReq[("Save pending request\n(auto-expires in 48h)")]
-  SaveReq --> ReqMail["Brevo: send request\nreceived email"]:::external
+  SaveReq --> ReqMail["Resend: send request\nreceived email"]:::external
   Mode -- "Instant booking" --> Slots["Load live slots from\neligible dentist schedules"]
   Slots --> Avail{"Slot\navailable?"}
   Avail -- "No" --> Pick
@@ -175,7 +175,7 @@ flowchart TD
   Confirm --> Recheck{"Server recheck:\nslot still free?"}
   Recheck -- "No" --> Taken["Ask patient to\npick another time"] --> Slots
   Recheck -- "Yes" --> SaveConf[("Save confirmed appointment\n+ policy snapshot")]
-  SaveConf --> ConfMail["Brevo: send\nconfirmation email"]:::external
+  SaveConf --> ConfMail["Resend: send\nconfirmation email"]:::external
   ReqMail & ConfMail --> Done(["Show status in\nPatient Portal"])
   classDef external stroke-dasharray: 6 4
 ```
@@ -205,7 +205,7 @@ flowchart TD
 ## 5. Daily Clinic Operations
 
 ### 5.1 Receptionist Queue & Alternative Offers (`/admin/appointments`)
-Handles new booking requests (**auto-expire after 48 hours** with a Brevo email notification), reschedule requests, and alternative-time offers (24h default acceptance deadline; slots are not held while the patient decides).
+Handles new booking requests (**auto-expire after 48 hours** with a Resend email notification), reschedule requests, and alternative-time offers (24h default acceptance deadline; slots are not held while the patient decides).
 
 ```mermaid
 flowchart TD
@@ -221,7 +221,7 @@ flowchart TD
   InWin -- "Yes" --> Recheck{"Server transaction:\nslot still free?"}
   Recheck -- "No" --> Keep
   Recheck -- "Yes" --> Commit[("Confirm booking or update\nrescheduled appointment\n+ audit log")]
-  Commit --> Notify["Brevo: notify patient"]:::external
+  Commit --> Notify["Resend: notify patient"]:::external
   Dec & Keep & Notify --> Done(["Updated queue &\npatient status"])
   classDef external stroke-dasharray: 6 4
 ```
@@ -238,7 +238,7 @@ flowchart TD
   Late --> Rev{"Staff approves?"}
   Rev -- "Yes" --> Approved[("Mark cancelled\n+ record reviewer & reason")]
   Rev -- "No" --> Declined[("Keep confirmed\n+ record decline reason")]
-  Direct & Approved & Declined --> Mail["Brevo: notify patient"]:::external
+  Direct & Approved & Declined --> Mail["Resend: notify patient"]:::external
   classDef external stroke-dasharray: 6 4
 ```
 

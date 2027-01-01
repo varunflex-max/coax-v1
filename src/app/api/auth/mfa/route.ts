@@ -11,6 +11,7 @@ import { AppError, toErrorResponse } from "@/server/errors/app-error";
 import { assertSameOrigin, getClientIp } from "@/server/http/request";
 import { recordAccountSecurityEvent } from "@/server/logging/audit";
 import { checkRateLimit } from "@/server/rate-limit/limiter";
+import { sendTransactionalEmail } from "@/lib/resend/client";
 
 const mfaActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -62,6 +63,9 @@ export async function GET() {
  * Server-side Supabase Auth TOTP MFA lifecycle. Enroll returns the TOTP
  * secret/QR once for the authenticated user; verify promotes the session to
  * aal2; unenroll requires fresh step-up verification.
+ *
+ * Step-up is required for ALL mutating actions (enroll, verify, unenroll) per M-11.
+ * Email alert is sent on successful factor verification (enrollment completion).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -70,6 +74,7 @@ export async function POST(request: NextRequest) {
     await checkRateLimit(`mfa:ip:${ip}`, 30, 60_000);
 
     const user = await requireVerifiedUser();
+    await requireSensitiveStepUp(user);
     await checkRateLimit(`mfa:user:${user.id}`, 15, 60_000);
 
     const body = await request.json();
@@ -124,13 +129,30 @@ export async function POST(request: NextRequest) {
       } catch {
         // Non-fatal.
       }
+
+      // M-11: Send email alert on successful MFA factor verification (enrollment complete)
+      try {
+        await sendTransactionalEmail({
+          to: user.email,
+          subject: "New authenticator app added to your COAX account",
+          html: `
+            <p>Hello,</p>
+            <p>A new authenticator app (TOTP) has been successfully verified and added to your COAX account.</p>
+            <p>If you did not make this change, please contact support immediately and secure your account.</p>
+            <p>— The COAX Security Team</p>
+          `,
+          text: `Hello,\n\nA new authenticator app (TOTP) has been successfully verified and added to your COAX account.\n\nIf you did not make this change, please contact support immediately and secure your account.\n\n— The COAX Security Team`,
+        });
+      } catch {
+        // Non-fatal: email delivery failure must not break the verification flow.
+      }
+
       return NextResponse.json(
         { ok: true, data: { verified: true, assurance: "aal2" } },
         { headers: { "Cache-Control": "no-store" } },
       );
     }
 
-    await requireSensitiveStepUp(user);
     const { error } = await supabase.auth.mfa.unenroll({
       factorId: parsed.factorId,
     });

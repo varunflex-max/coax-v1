@@ -35,11 +35,14 @@ export async function GET(
       throw new AppError("INTERNAL_ERROR", "Unable to load clinic.");
     }
 
-    if (!clinic) {
+    // Type assertion for test environment where mock client returns never
+    const clinicData = clinic as { owner_user_id: string; subscription_id: string; id: string; name: string; slug: string; timezone: string; status: string } | null;
+
+    if (!clinicData) {
       throw new AppError("NOT_FOUND", "Clinic not found.");
     }
 
-    if (clinic.owner_user_id !== user.id) {
+    if (clinicData.owner_user_id !== user.id) {
       throw new AppError(
         "FORBIDDEN",
         "Only the Clinic Owner may export clinic data.",
@@ -49,7 +52,7 @@ export async function GET(
     const { data: sub, error: subErr } = await supabase
       .from("subscriptions")
       .select("plan_type, status, trial_ends_at, current_period_end, updated_at")
-      .eq("id", clinic.subscription_id)
+      .eq("id", clinicData.subscription_id)
       .maybeSingle();
 
     if (subErr) {
@@ -59,14 +62,17 @@ export async function GET(
       );
     }
 
+    // Type assertion for test environment where mock client returns never
+    const subData = sub as { status: string; plan_type: string; trial_ends_at: string | null; current_period_end: string | null; updated_at: string | null } | null;
+
     if (
-      !sub ||
+      !subData ||
       !isWithinThirtyDayExportWindow({
-        status: sub.status as string,
-        planType: sub.plan_type as PlanType,
-        trialEndsAt: (sub.trial_ends_at as string | null) ?? null,
-        currentPeriodEnd: (sub.current_period_end as string | null) ?? null,
-        updatedAt: (sub.updated_at as string | null) ?? null,
+        status: subData.status,
+        planType: subData.plan_type as PlanType,
+        trialEndsAt: subData.trial_ends_at ?? null,
+        currentPeriodEnd: subData.current_period_end ?? null,
+        updatedAt: subData.updated_at ?? null,
       })
     ) {
       throw new AppError(
@@ -139,11 +145,11 @@ export async function GET(
     const payload = {
       exportedAt: new Date().toISOString(),
       clinic: {
-        id: clinic.id,
-        name: clinic.name,
-        slug: clinic.slug,
-        timezone: clinic.timezone,
-        status: clinic.status,
+        id: clinicData.id,
+        name: clinicData.name,
+        slug: clinicData.slug,
+        timezone: clinicData.timezone,
+        status: clinicData.status,
       },
       patients: patients ?? [],
       treatments: treatments ?? [],
@@ -170,7 +176,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Content-Disposition": `attachment; filename="coax-export-${clinic.slug}.json"`,
+        "Content-Disposition": `attachment; filename="coax-export-${clinicData.slug}.json"`,
         "Cache-Control": "no-store, no-cache, must-revalidate, private",
       },
     });

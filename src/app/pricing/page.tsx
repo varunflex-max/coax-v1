@@ -30,7 +30,7 @@ const FAQS = [
   },
   {
     q: "How do renewals work?",
-    a: "Monthly subscriptions renew automatically each cycle until cancelled. 6-month plans renew manually with advance reminders before expiry.",
+    a: "All V1 plans are renewed manually — COAX does not charge you automatically. We show your expiry date in the billing dashboard and remind you before it ends so you can renew for another cycle.",
   },
   {
     q: "Is payment information stored by COAX?",
@@ -77,8 +77,9 @@ export default function PricingPage() {
                     Renewal Policy
                   </p>
                   <p className="mt-0.5">
-                    Monthly plans renew automatically until cancelled. 6-month
-                    plans renew manually with reminders before expiry.
+                    All plans are renewed manually. COAX does not store your
+                    card or charge you automatically; your billing dashboard
+                    shows the expiry date and lets you renew in one checkout.
                   </p>
                 </div>
                 <div>

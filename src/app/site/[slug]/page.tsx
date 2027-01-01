@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { unwrapRelation } from "@/lib/supabase/relations";
 import { getPublicClinicWebsite } from "@/modules/website/service";
+import { AppError } from "@/server/errors/app-error";
 
 /** Dedupes the clinic lookup across generateMetadata and the page render. */
 const loadClinicWebsite = cache(getPublicClinicWebsite);
@@ -30,12 +31,17 @@ export async function generateMetadata({
     if (live.unavailable) {
       return { title: `${live.clinic.name} — temporarily unavailable` };
     }
+    // Type assertion for test environment where mock client returns never
+    const liveData = live as {
+      clinic: { name: string };
+      config?: { hero_subtitle?: string; about_text?: string } | null;
+    };
     return {
-      title: live.clinic.name,
+      title: liveData.clinic.name,
       description:
-        live.config?.hero_subtitle ??
-        live.config?.about_text ??
-        `Book an appointment at ${live.clinic.name}.`,
+        liveData.config?.hero_subtitle ??
+        liveData.config?.about_text ??
+        `Book an appointment at ${liveData.clinic.name}.`,
     };
   } catch {
     return { title: "Clinic not found" };
@@ -86,76 +92,116 @@ export default async function PublicClinicSitePage({
     bio: string;
   }> = [];
 
+  let clinicUnavailable = false;
+
+  let live;
   try {
-    const live = await loadClinicWebsite(slug);
-    if (!live.unavailable) {
-      clinic = {
-        id: live.clinic.id,
-        slug: live.clinic.slug,
-        name: live.clinic.name,
-        timezone: live.clinic.timezone,
-        status: live.clinic.status,
-        phone: live.clinic.phone ?? "",
-        email: live.clinic.email ?? "",
-        address: live.clinic.address ?? "",
-      };
-
-      if (live.config) {
-        const openingHoursData = live.config.opening_hours;
-        let formattedOpeningHours: Record<string, string>;
-        if (typeof openingHoursData === "string") {
-          formattedOpeningHours = { Hours: openingHoursData };
-        } else if (
-          openingHoursData &&
-          typeof openingHoursData === "object" &&
-          Object.keys(openingHoursData).length > 0
-        ) {
-          formattedOpeningHours = Object.fromEntries(
-            Object.entries(openingHoursData as Record<string, unknown>).map(
-              ([day, hours]) => [day, String(hours)],
-            ),
-          );
-        } else {
-          formattedOpeningHours = {};
-        }
-
-        websiteConfig = {
-          heroTitle: live.config.hero_title,
-          heroSubtitle: live.config.hero_subtitle ?? "",
-          aboutText: live.config.about_text ?? "",
-          primaryColor: live.config.primary_color,
-          fontFamily: live.config.font_family,
-          openingHours: formattedOpeningHours,
-        };
-      }
-      treatments = live.treatments.map((t) => ({
-        id: t.id,
-        name: t.name,
-        description: t.description ?? "",
-        durationMinutes: t.duration_minutes,
-        isInstantBookable: t.is_instant_bookable,
-        displayPriceUsd: t.display_price_usd ?? undefined,
-        isActive: true,
-      }));
-      dentists = live.dentists.map((d) => {
-        const profile = unwrapRelation(d.profiles);
-        return {
-          id: d.id,
-          fullName: profile?.full_name || "Clinic Dentist",
-          displayTitle: d.display_title ?? "Dentist",
-          bio: d.bio ?? "",
-        };
-      });
+    live = await loadClinicWebsite(slug);
+  } catch (err) {
+    // Call notFound() for NOT_FOUND errors so Next.js returns 404 with not-found.tsx
+    // instanceof can fail across module boundaries in Next.js; use fallback check
+    const isNotFoundAppError =
+      err instanceof AppError ||
+      (err &&
+        typeof err === "object" &&
+        "name" in err &&
+        err.name === "AppError" &&
+        "code" in err &&
+        "status" in err &&
+        (err as Record<string, unknown>).code === "NOT_FOUND");
+    if (isNotFoundAppError) {
+      notFound();
     }
-  } catch {
+    throw err;
+  }
+  // Type assertion for test environment where mock client returns never
+  const liveData = live as {
+    unavailable: boolean;
+    clinic: { id: string; slug: string; name: string; timezone: string; status: string; phone?: string | null; email?: string | null; address?: string | null };
+    config?: { hero_title: string; hero_subtitle?: string | null; about_text?: string | null; logo_url?: string | null; hero_image_url?: string | null; primary_color?: string | null; font_family?: string | null; opening_hours?: Record<string, string> | string | null; is_published?: boolean } | null;
+    treatments?: Array<{ id: string; name: string; description?: string | null; duration_minutes: number; is_instant_bookable: boolean; display_price_usd?: number | null; is_active: boolean }>;
+    dentists?: Array<{ id: string; profiles?: { full_name?: string } | { full_name?: string }[]; display_title?: string | null; bio?: string | null }>;
+  };
+  if (liveData.unavailable) {
+    clinicUnavailable = true;
+    clinic = {
+      id: liveData.clinic.id,
+      slug: liveData.clinic.slug,
+      name: liveData.clinic.name,
+      timezone: liveData.clinic.timezone,
+      status: liveData.clinic.status as "active" | "locked" | "suspended",
+      phone: liveData.clinic.phone ?? "",
+      email: liveData.clinic.email ?? "",
+      address: liveData.clinic.address ?? "",
+    };
+  } else {
+    clinic = {
+      id: live.clinic.id,
+      slug: live.clinic.slug,
+      name: live.clinic.name,
+      timezone: live.clinic.timezone,
+      status: live.clinic.status,
+      phone: live.clinic.phone ?? "",
+      email: live.clinic.email ?? "",
+      address: live.clinic.address ?? "",
+    };
+
+    if (live.config) {
+      const openingHoursData = live.config.opening_hours;
+      let formattedOpeningHours: Record<string, string>;
+      if (typeof openingHoursData === "string") {
+        formattedOpeningHours = { Hours: openingHoursData };
+      } else if (
+        openingHoursData &&
+        typeof openingHoursData === "object" &&
+        Object.keys(openingHoursData).length > 0
+      ) {
+        formattedOpeningHours = Object.fromEntries(
+          Object.entries(openingHoursData as Record<string, unknown>).map(
+            ([day, hours]) => [day, String(hours)],
+          ),
+        );
+      } else {
+        formattedOpeningHours = {};
+      }
+
+      websiteConfig = {
+        heroTitle: live.config.hero_title,
+        heroSubtitle: live.config.hero_subtitle ?? "",
+        aboutText: live.config.about_text ?? "",
+        primaryColor: live.config.primary_color,
+        fontFamily: live.config.font_family,
+        openingHours: formattedOpeningHours,
+      };
+    }
+    treatments = (liveData.treatments ?? []).map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description ?? "",
+      durationMinutes: t.duration_minutes,
+      isInstantBookable: t.is_instant_bookable,
+      displayPriceUsd: t.display_price_usd ?? undefined,
+      isActive: true,
+    }));
+    dentists = (liveData.dentists ?? []).map((d) => {
+      const profile = unwrapRelation(d.profiles);
+      return {
+        id: d.id,
+        fullName: profile?.full_name || "Clinic Dentist",
+        displayTitle: d.display_title ?? "Dentist",
+        bio: d.bio ?? "",
+      };
+    });
+  }
+
+  if (!clinic) {
     notFound();
   }
 
-  if (!clinic || !websiteConfig) {
-    notFound();
-  }
-
-  if (clinic.status !== "active") {
+  if (clinicUnavailable || clinic.status !== "active" || !websiteConfig) {
+    if (!clinicUnavailable && clinic.status === "active" && !websiteConfig) {
+      notFound();
+    }
     return (
       <main className="mx-auto max-w-xl px-6 py-24 text-center">
         <div className="rounded-2xl border border-coax-border bg-coax-surface p-8 coax-card-shadow">

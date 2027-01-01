@@ -265,7 +265,7 @@ export function AppHeader() {
                       href={href}
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => setMenuOpen(false)}
-                      className={`flex items-center justify-between rounded-xl px-3 py-2 font-sans text-xs font-medium transition-colors ${
+                      className={`flex min-h-11 items-center justify-between rounded-xl px-3 py-2 font-sans text-xs font-medium transition-colors ${
                         isActive
                           ? "bg-coax-primary text-white"
                           : "text-[#0c1614] hover:bg-white/45 hover:text-coax-primary"
@@ -283,7 +283,7 @@ export function AppHeader() {
                 <Link
                   href="/onboarding/owner?mode=register&plan=trial"
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center justify-between rounded-xl px-3 py-2 font-sans text-xs font-semibold text-coax-primary hover:bg-white/45"
+                  className="flex min-h-11 items-center justify-between rounded-xl px-3 py-2 font-sans text-xs font-semibold text-coax-primary hover:bg-white/45"
                 >
                   <span>Start 7-day free trial</span>
                   <span aria-hidden="true">↗</span>

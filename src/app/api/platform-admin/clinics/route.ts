@@ -9,7 +9,10 @@ import { assertSameOrigin } from "@/server/http/request";
 export async function GET() {
   try {
     const clinics = await listPlatformClinics();
-    return NextResponse.json({ ok: true, data: clinics });
+    return NextResponse.json(
+      { ok: true, data: clinics },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     return toErrorResponse(err, {
       endpoint: "/api/platform-admin/clinics",
@@ -23,7 +26,10 @@ export async function PATCH(request: NextRequest) {
     assertSameOrigin(request);
     const body = await request.json();
     const updated = await setClinicSuspensionStatus(body);
-    return NextResponse.json({ ok: true, data: updated });
+    return NextResponse.json(
+      { ok: true, data: updated },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (err) {
     return toErrorResponse(err, {
       endpoint: "/api/platform-admin/clinics",

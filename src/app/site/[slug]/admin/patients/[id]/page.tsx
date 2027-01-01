@@ -125,19 +125,19 @@ export default function PatientDetailPage() {
             )
           : Promise.resolve(null),
       ]);
-      const patJson = await patRes.json();
-      if (!patJson.ok) {
-        setLoadError(patJson.error?.message ?? "Patient not found.");
+      const patJson = await patRes.json().catch(() => null);
+      if (!patRes.ok || !patJson?.ok) {
+        setLoadError(patJson?.error?.message ?? "Patient not found.");
         return;
       }
       setPatient(patJson.data.patient);
       setAppointments(patJson.data.appointments ?? []);
 
       if (visRes) {
-        const visJson = await visRes.json();
-        if (!visRes.ok || !visJson.ok) {
+        const visJson = await visRes.json().catch(() => null);
+        if (!visRes.ok || !visJson?.ok) {
           setLoadError(
-            visJson.error?.message ?? "Unable to load clinical visits.",
+            visJson?.error?.message ?? "Unable to load clinical visits.",
           );
           return;
         }
@@ -194,9 +194,9 @@ export default function PatientDetailPage() {
           body: JSON.stringify({ ...payload, baseUpdatedAt }),
         },
       );
-      const json = await res.json();
-      if (!json.ok) {
-        setProfileErr(json.error?.message ?? "Unable to update patient.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setProfileErr(json?.error?.message ?? "Unable to update patient.");
         return;
       }
       setEditingProfile(false);
@@ -235,9 +235,9 @@ export default function PatientDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(visitPayload),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setSaveError(json.error?.message ?? "Unable to save clinical visit.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setSaveError(json?.error?.message ?? "Unable to save clinical visit.");
         return;
       }
       setTreatmentsInput("");
@@ -291,9 +291,9 @@ export default function PatientDetailPage() {
           soapPlan: editVisitForm.soapPlan,
         }),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setSaveError(json.error?.message ?? "Unable to update clinical visit.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setSaveError(json?.error?.message ?? "Unable to update clinical visit.");
         return;
       }
       setEditingVisitId(null);

@@ -193,14 +193,32 @@ export async function fetchRazorpayOrder(
     );
   }
 
+  let json: unknown;
   try {
-    return (await res.json()) as RazorpayOrderDetails;
+    json = await res.json();
   } catch {
     throw new AppError(
       "INTERNAL_ERROR",
       "Unable to read Razorpay order details.",
     );
   }
+
+  if (
+    !json ||
+    typeof json !== "object" ||
+    typeof (json as Record<string, unknown>).id !== "string" ||
+    typeof (json as Record<string, unknown>).amount !== "number" ||
+    !Number.isFinite((json as Record<string, unknown>).amount) ||
+    typeof (json as Record<string, unknown>).currency !== "string" ||
+    typeof (json as Record<string, unknown>).status !== "string"
+  ) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Invalid Razorpay order response shape.",
+    );
+  }
+
+  return json as RazorpayOrderDetails;
 }
 
 /**

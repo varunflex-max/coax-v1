@@ -60,6 +60,22 @@ export async function listPatientClinicalVisits(
   const ctx = await requireClinicPermission(clinicId, "clinical_notes:read");
   const supabase = await createSupabaseServerClient();
 
+  const { data: patient, error: patientErr } = await supabase
+    .from("patients")
+    .select("id")
+    .eq("id", patientId)
+    .eq("clinic_id", clinicId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (patientErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to verify patient record.");
+  }
+
+  if (!patient) {
+    throw new AppError("NOT_FOUND", "Patient not found in this clinic.");
+  }
+
   const { limit, offset } = normalizePagination(pagination);
 
   const { data, error, count } = await supabase
@@ -221,6 +237,22 @@ export async function updateManualClinicalVisit(
 
   if (fetchErr || !existing) {
     throw new AppError("NOT_FOUND", "Clinical visit not found in this clinic.");
+  }
+
+  const { data: patient, error: patientErr } = await supabase
+    .from("patients")
+    .select("id")
+    .eq("id", existing.patient_id)
+    .eq("clinic_id", clinicId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (patientErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to verify patient record.");
+  }
+
+  if (!patient) {
+    throw new AppError("NOT_FOUND", "Patient not found in this clinic.");
   }
 
   const currentUpdatedAt =

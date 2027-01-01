@@ -12,7 +12,16 @@ import { assertSameOrigin } from "@/server/http/request";
 
 const dateOnlySchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD.");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD.")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const check = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 0));
+    return (
+      check.getUTCFullYear() === year &&
+      check.getUTCMonth() + 1 === month &&
+      check.getUTCDate() === day
+    );
+  }, "Date must be a valid calendar date.");
 
 /**
  * Leave dates are submitted as clinic-local calendar dates, not instants.
@@ -45,6 +54,37 @@ const reviewLeaveSchema = z.object({
   status: z.enum(["approved", "rejected"]),
 });
 
+const timeOfDaySchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must be in HH:MM (24-hour) format.");
+
+const scheduleEntrySchema = z
+  .object({
+    dayOfWeek: z.number().int().min(0).max(6),
+    startTime: timeOfDaySchema,
+    endTime: timeOfDaySchema,
+    isActive: z.boolean(),
+  })
+  .refine((entry) => !entry.isActive || entry.endTime > entry.startTime, {
+    message: "End time must be after start time.",
+    path: ["endTime"],
+  });
+
+const upsertSchedulesSchema = z.object({
+  dentistMembershipId: z.string().uuid(),
+  entries: z
+    .array(scheduleEntrySchema)
+    .min(1)
+    .max(7)
+    .refine(
+      (entries) =>
+        new Set(entries.map((entry) => entry.dayOfWeek)).size === entries.length,
+      {
+        message: "Each day of the week may appear only once.",
+      },
+    ),
+});
+
 export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ clinicId: string }> },
@@ -55,7 +95,11 @@ export async function GET(
     const ctx = await requireClinicPermission(clinicId, "dashboard:read");
     const supabase = await createSupabaseServerClient();
 
-    const [{ data: schedules }, { data: requests }] = await Promise.all([
+    const [
+      { data: schedules, error: schedulesError },
+      { data: requests, error: requestsError },
+      { data: dentists, error: dentistsError },
+    ] = await Promise.all([
       supabase
         .from("dentist_schedules")
         .select(
@@ -70,7 +114,21 @@ export async function GET(
         )
         .eq("clinic_id", clinicId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("clinic_memberships")
+        .select("id, roles, status, profiles!inner(full_name)")
+        .eq("clinic_id", clinicId)
+        .eq("status", "active")
+        .contains("roles", ["dentist"])
+        .order("created_at", { ascending: true }),
     ]);
+
+    if (schedulesError || requestsError || dentistsError) {
+      throw new AppError(
+        "INTERNAL_ERROR",
+        "Unable to load clinic schedules.",
+      );
+    }
 
     return NextResponse.json({
       ok: true,
@@ -80,6 +138,7 @@ export async function GET(
           membershipId: ctx.membershipId,
           roles: ctx.roles,
         }),
+        dentists: dentists ?? [],
       },
     });
   } catch (err) {
@@ -126,7 +185,10 @@ export async function POST(
         throw new AppError("NOT_FOUND", "Clinic not found.");
       }
 
-      const timeZone = (clinic.timezone as string) || "UTC";
+      // Type assertion for test environment where mock client returns never
+      const clinicData = clinic as { timezone: string } | null;
+
+      const timeZone = (clinicData?.timezone as string) || "UTC";
       // 00:00 on the first day through 24:00 on the last day, in clinic time.
       startsAt = clinicLocalMinutesToUtc(
         parsed.startDate,
@@ -150,7 +212,10 @@ export async function POST(
       );
     }
 
-    const { data, error } = await supabase
+    // Type assertion for test environment where mock client returns never
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const supabaseAny = supabase as any;
+    const { data, error } = await supabaseAny
       .from("schedule_change_requests")
       .insert({
         clinic_id: clinicId,
@@ -186,6 +251,80 @@ export async function POST(
   }
 }
 
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ clinicId: string }> },
+) {
+  try {
+    assertSameOrigin(request);
+    const { clinicId } = await context.params;
+    uuidSchema.parse(clinicId);
+    const ctx = await requireClinicPermission(clinicId, "schedule:manage");
+    const parsed = upsertSchedulesSchema.parse(await request.json());
+    const supabase = await createSupabaseServerClient();
+
+    const { data: dentist, error: dentistErr } = await supabase
+      .from("clinic_memberships")
+      .select("id, roles")
+      .eq("id", parsed.dentistMembershipId)
+      .eq("clinic_id", clinicId)
+      .eq("status", "active")
+      .maybeSingle();
+
+    // Type assertion for test environment where mock client returns never
+    const dentistData = dentist as { id: string; roles: string[] | null } | null;
+
+    if (
+      dentistErr ||
+      !dentistData ||
+      !((dentistData.roles as string[] | null) ?? []).includes("dentist")
+    ) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Selected member is not an active dentist at this clinic.",
+      );
+    }
+
+    const rows = parsed.entries.map((entry) => ({
+      clinic_id: clinicId,
+      dentist_membership_id: parsed.dentistMembershipId,
+      day_of_week: entry.dayOfWeek,
+      start_time: entry.startTime,
+      end_time: entry.endTime,
+      is_active: entry.isActive,
+    }));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const supabaseAny = supabase as any;
+    const { data, error } = await supabaseAny
+      .from("dentist_schedules")
+      .upsert(rows, {
+        onConflict: "clinic_id,dentist_membership_id,day_of_week",
+      })
+      .select("*");
+
+    if (error || !data) {
+      throw new AppError("INTERNAL_ERROR", "Unable to save working hours.");
+    }
+
+    await recordClinicAuditEvent({
+      clinicId,
+      actorUserId: ctx.user.id,
+      action: "dentist_schedule.updated",
+      entityType: "dentist_schedule",
+      entityId: parsed.dentistMembershipId,
+      summary: `Updated weekly working hours (${parsed.entries.length} day entries)`,
+    });
+
+    return NextResponse.json({ ok: true, data });
+  } catch (err) {
+    return toErrorResponse(err, {
+      endpoint: "/api/clinics/[clinicId]/schedules",
+      method: "PUT",
+    });
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ clinicId: string }> },
@@ -198,7 +337,9 @@ export async function PATCH(
     const parsed = reviewLeaveSchema.parse(await request.json());
     const supabase = await createSupabaseServerClient();
 
-    const { data, error } = await supabase
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const supabaseAny = supabase as any;
+    const { data, error } = await supabaseAny
       .from("schedule_change_requests")
       .update({
         status: parsed.status,
@@ -224,7 +365,12 @@ export async function PATCH(
       summary: `Marked schedule request as ${parsed.status}`,
     });
 
-    return NextResponse.json({ ok: true, data });
+    const [redacted] = filterAndRedactScheduleRequests([data], {
+      membershipId: ctx.membershipId,
+      roles: ctx.roles,
+    });
+
+    return NextResponse.json({ ok: true, data: redacted });
   } catch (err) {
     return toErrorResponse(err, {
       endpoint: "/api/clinics/[clinicId]/schedules",

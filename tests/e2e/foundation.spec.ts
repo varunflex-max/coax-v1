@@ -7,14 +7,15 @@ test.describe("COAX V1 application foundation", () => {
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
-        name: /Run your dental clinic from one calm workspace/i,
+        name: /Your clinic\. One calm workspace/i,
       }),
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: /Clinic Owner \/ Manager/i }),
     ).toBeVisible();
+    // The "Staff Join" link is in the desktop section navigation (aria-label="Section navigation")
     await expect(
-      page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Staff Join", exact: true }),
+      page.getByRole("navigation", { name: "Section navigation" }).getByRole("link", { name: "Staff Join", exact: true }),
     ).toBeVisible();
   });
 

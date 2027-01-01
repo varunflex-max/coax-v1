@@ -203,7 +203,8 @@ export async function updateClinicPatient(
     .from("patients")
     .update(patch)
     .eq("id", patientId)
-    .eq("clinic_id", clinicId);
+    .eq("clinic_id", clinicId)
+    .is("deleted_at", null);
 
   if (parsed.baseUpdatedAt) {
     updateQuery = updateQuery.eq("updated_at", currentUpdatedAt);
@@ -230,11 +231,15 @@ export async function updateClinicPatient(
       .select("*")
       .eq("id", patientId)
       .eq("clinic_id", clinicId)
+      .is("deleted_at", null)
       .maybeSingle();
+    if (!latest) {
+      throw new AppError("NOT_FOUND", "Patient not found in this clinic.");
+    }
     throw new OptimisticConflictError(
       "Patient record was modified on the server while you were offline.",
-      ((latest?.updated_at as string | undefined) ?? currentUpdatedAt),
-      (latest as Record<string, unknown>) ?? (existing as Record<string, unknown>),
+      ((latest.updated_at as string | undefined) ?? currentUpdatedAt),
+      latest as Record<string, unknown>,
     );
   }
 

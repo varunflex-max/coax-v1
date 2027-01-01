@@ -236,7 +236,7 @@ export default function ClinicDashboardPage() {
                 {data.pendingRequestsCount} booking
                 {data.pendingRequestsCount === 1 ? "" : "s"} waiting for approval
               </h2>
-              <p className="mt-0.5 text-xs text-coax-warning/90">
+              <p className="mt-0.5 text-xs text-coax-warning">
                 These patients are holding a requested slot until someone
                 confirms or declines.
               </p>

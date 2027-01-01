@@ -86,13 +86,17 @@ export async function GET(
               .limit(100),
           ]);
 
+        // Type assertions for test environment where mock client returns never[]
+        const patients = (matchingPatients ?? []) as { id: string }[];
+        const treatments = (matchingTreatments ?? []) as { id: string }[];
+
         if (patErr || trErr) {
           throw new AppError("INTERNAL_ERROR", "Unable to search clinic appointments.");
         }
 
         const clauses: string[] = [];
-        const patientIds = (matchingPatients ?? []).map((p) => p.id as string);
-        const treatmentIds = (matchingTreatments ?? []).map((t) => t.id as string);
+        const patientIds = patients.map((p) => p.id);
+        const treatmentIds = treatments.map((t) => t.id);
         if (patientIds.length > 0) {
           clauses.push(`patient_id.in.(${patientIds.join(",")})`);
         }

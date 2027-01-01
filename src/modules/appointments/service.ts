@@ -1,19 +1,12 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { sendBookingLifecycleEmail } from "@/modules/notifications/service";
-import { unwrapRelation } from "@/lib/supabase/relations";
-import { formatClinicDateTimeLabel, formatClinicDateYmd } from "@/lib/time/clinic-time";
+import { formatClinicDateTimeLabel } from "@/lib/time/clinic-time";
 import {
-  assertDentistAvailableForWindow,
-  getClinicAvailableSlots,
-} from "@/modules/scheduling/service";
-import {
-  fetchSubscriptionLockReason,
   requireClinicPermission,
 } from "@/server/authorization/rbac";
 import { AppError } from "@/server/errors/app-error";
-import { recordClinicAuditEvent } from "@/server/logging/audit";
 import { checkRateLimit } from "@/server/rate-limit/limiter";
 
 /**
@@ -100,6 +93,7 @@ export async function createPublicClinicBooking(
     .from("clinics")
     .select("id, name, timezone")
     .eq("id", clinicId)
+    .eq("status", "active")
     .is("deleted_at", null)
     .single();
 
@@ -150,7 +144,7 @@ export async function createPublicClinicBooking(
       p_dentist_membership_id: parsed.dentistMembershipId ?? null,
       p_starts_at: parsed.startsAt,
       p_full_name: parsed.fullName,
-      p_email: parsed.email,
+      p_email: parsed.email.toLowerCase(),
       p_phone: parsed.phone,
       p_patient_notes: parsed.patientNotes ?? null,
       p_booking_type: treatment.is_instant_bookable ? "instant" : "approval",
@@ -159,6 +153,12 @@ export async function createPublicClinicBooking(
   );
 
   if (rpcErr) {
+    if (rpcErr.code === "23P01") {
+      throw new AppError(
+        "CONFLICT",
+        "This time slot was just booked. Please choose another available time.",
+      );
+    }
     const msg = rpcErr.message ?? "Unable to create appointment.";
     if (msg.startsWith("CONFLICT:")) {
       throw new AppError("CONFLICT", msg.replace("CONFLICT: ", ""));
@@ -250,6 +250,12 @@ export async function updateClinicAppointmentStatus(
   );
 
   if (rpcErr) {
+    if (rpcErr.code === "23P01") {
+      throw new AppError(
+        "CONFLICT",
+        "Selected dentist already has an overlapping appointment at that time.",
+      );
+    }
     const msg = rpcErr.message ?? "Unable to update appointment.";
     if (msg.startsWith("CONFLICT:")) {
       throw new AppError("CONFLICT", msg.replace("CONFLICT: ", ""));
@@ -259,6 +265,12 @@ export async function updateClinicAppointmentStatus(
     }
     if (msg.startsWith("NOT_FOUND:")) {
       throw new AppError("NOT_FOUND", msg.replace("NOT_FOUND: ", ""));
+    }
+    if (msg.startsWith("LOCKED:")) {
+      throw new AppError("LOCKED", msg.replace("LOCKED: ", ""));
+    }
+    if (msg.startsWith("FORBIDDEN:")) {
+      throw new AppError("FORBIDDEN", msg.replace("FORBIDDEN: ", ""));
     }
     throw new AppError("INTERNAL_ERROR", msg);
   }

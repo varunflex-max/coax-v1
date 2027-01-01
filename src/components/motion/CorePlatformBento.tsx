@@ -54,8 +54,8 @@ export function CorePlatformBento() {
   async function handleCopyLink() {
     const url =
       typeof window !== "undefined"
-        ? `${window.location.origin}/site/brightsmile`
-        : "https://coax.app/site/brightsmile";
+        ? `${window.location.origin}/demo`
+        : "https://coax.app/demo";
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -95,7 +95,7 @@ export function CorePlatformBento() {
                   <button
                     type="button"
                     onClick={resetQueue}
-                    className="cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/85"
+                    className="cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-coax-on-dark-muted"
                   >
                     Reset
                   </button>
@@ -108,7 +108,7 @@ export function CorePlatformBento() {
             <h3 className="font-sans mt-4 text-lg font-medium tracking-[-0.015em] text-white sm:text-xl">
               One queue for the whole day
             </h3>
-            <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-white/80 sm:text-[13px]">
+            <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-coax-on-dark-muted sm:text-[13px]">
               Tap Pending or Checked In to move a patient forward.
             </p>
           </div>
@@ -118,7 +118,7 @@ export function CorePlatformBento() {
               onClick={advanceFromPending}
               className="flex min-h-11 cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-white/5 px-2.5 py-2.5 text-left transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-3"
             >
-              <p className="text-[11px] font-medium leading-tight text-white/75 sm:text-xs">
+              <p className="text-[11px] font-medium leading-tight text-coax-on-dark-muted sm:text-xs">
                 Pending
               </p>
               <p className="font-sans mt-2 text-2xl font-medium text-[#f6d496] tabular-nums sm:text-3xl">
@@ -130,7 +130,7 @@ export function CorePlatformBento() {
               onClick={advanceFromCheckedIn}
               className="flex min-h-11 cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-white/5 px-2.5 py-2.5 text-left transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-3"
             >
-              <p className="text-[11px] font-medium leading-tight text-white/75 sm:text-xs">
+              <p className="text-[11px] font-medium leading-tight text-coax-on-dark-muted sm:text-xs">
                 Checked In
               </p>
               <p className="font-sans mt-2 text-2xl font-medium text-[#9ee0bf] tabular-nums sm:text-3xl">
@@ -141,7 +141,7 @@ export function CorePlatformBento() {
               href="/onboarding/owner"
               className="flex min-h-11 flex-col justify-between rounded-2xl border border-white/10 bg-white/5 px-2.5 py-2.5 text-left transition-colors hover:bg-white/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:px-3"
             >
-              <p className="whitespace-nowrap text-[11px] font-medium leading-tight text-white/75 sm:text-xs">
+              <p className="whitespace-nowrap text-[11px] font-medium leading-tight text-coax-on-dark-muted sm:text-xs">
                 Done →
               </p>
               <p className="font-sans mt-2 text-2xl font-medium text-[#d4e8e0] tabular-nums sm:text-3xl">
@@ -178,7 +178,7 @@ export function CorePlatformBento() {
             <h3 className="font-sans mt-4 text-lg font-medium tracking-[-0.015em] text-white sm:text-xl">
               Allergies never hide
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-white/80 sm:text-[13px]">
+            <p className="mt-1.5 text-xs leading-relaxed text-coax-on-dark-muted sm:text-[13px]">
               Medical warnings stay pinned above every chart tab.
             </p>
           </div>
@@ -204,7 +204,7 @@ export function CorePlatformBento() {
               </svg>
               <span>{safety.label}</span>
             </span>
-            <span className="shrink-0 text-white/70">Next →</span>
+            <span className="shrink-0 text-coax-on-dark-muted">Next →</span>
           </button>
         </article>
       </ScrollReveal>
@@ -235,16 +235,16 @@ export function CorePlatformBento() {
             <h3 className="font-sans mt-4 text-lg font-medium tracking-[-0.015em] text-white sm:text-xl">
               Patients book after hours
             </h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-white/80 sm:text-[13px]">
+            <p className="mt-1.5 text-xs leading-relaxed text-coax-on-dark-muted sm:text-[13px]">
               Your own site with live treatments and instant slots.
             </p>
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/16 pt-4 text-xs">
             <Link
-              href="/site/brightsmile"
-              className="font-mono font-medium text-white/85 underline decoration-white/30 underline-offset-4"
+              href="/demo"
+              className="font-mono font-medium text-coax-on-dark-muted underline decoration-white/30 underline-offset-4"
             >
-              coax.app/site/brightsmile
+              coax.app/demo
             </Link>
             <div className="flex items-center gap-3">
               <button
@@ -255,7 +255,7 @@ export function CorePlatformBento() {
                 {copied ? "Copied" : "Copy"}
               </button>
               <Link
-                href="/site/brightsmile"
+                href="/demo"
                 className="font-semibold text-[#9ee0bf]"
               >
                 Live →
@@ -292,7 +292,7 @@ export function CorePlatformBento() {
             <h3 className="font-sans mt-4 text-lg font-medium tracking-[-0.015em] text-white sm:text-xl">
               Five clinics, zero crossover
             </h3>
-            <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-white/80 sm:text-[13px]">
+            <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-coax-on-dark-muted sm:text-[13px]">
               {ISOLATION_DETAILS[activeIsolation]}
             </p>
           </div>

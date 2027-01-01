@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   LEGAL_DOCUMENTS,
   LEGAL_DOC_TYPES,
@@ -362,63 +362,63 @@ describe("same-origin request guard and IP helpers", () => {
   });
 
   it("resolves client IPs fail-closed in production and fallback outside production", () => {
-    afterEach(() => {
-      vi.unstubAllEnvs();
-    });
-
-    // Pure helper, explicit modes.
-    expect(() =>
-      resolveClientIp({}, false, { failClosed: true }),
-    ).toThrowError(AppError);
     try {
-      resolveClientIp({}, false, { failClosed: true });
-    } catch (err) {
-      expect(err).toMatchObject({
-        code: "INTERNAL_ERROR",
-        message: "Unable to determine client address.",
+      // Pure helper, explicit modes.
+      expect(() =>
+        resolveClientIp({}, false, { failClosed: true }),
+      ).toThrowError(AppError);
+      try {
+        resolveClientIp({}, false, { failClosed: true });
+      } catch (err) {
+        expect(err).toMatchObject({
+          code: "INTERNAL_ERROR",
+          message: "Unable to determine client address.",
+        });
+      }
+      expect(resolveClientIp({}, false, { failClosed: false })).toBe("unknown");
+      expect(
+        resolveClientIp(
+          { cfConnectingIp: "203.0.113.9" },
+          false,
+          { failClosed: true },
+        ),
+      ).toBe("203.0.113.9");
+      expect(() =>
+        resolveClientIp({ cfConnectingIp: "!!!" }, false, { failClosed: true }),
+      ).toThrowError(AppError);
+
+      // Production getClientIp behavior.
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("TRUST_PROXY_HEADERS", "");
+      const none = new NextRequest("https://app.coax.test");
+      expect(() => getClientIp(none)).toThrowError(AppError);
+      try {
+        getClientIp(none);
+      } catch (err) {
+        expect(err).toMatchObject({ code: "INTERNAL_ERROR" });
+      }
+
+      const viaCf = new NextRequest("https://app.coax.test", {
+        headers: { "cf-connecting-ip": "203.0.113.5" },
       });
+      expect(getClientIp(viaCf)).toBe("203.0.113.5");
+
+      const viaForwarded = new NextRequest("https://app.coax.test", {
+        headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.7" },
+      });
+      expect(() => getClientIp(viaForwarded)).toThrowError(AppError);
+
+      vi.stubEnv("TRUST_PROXY_HEADERS", "true");
+      expect(getClientIp(viaForwarded)).toBe("198.51.100.7");
+
+      // Non-production preserves the unknown fallback.
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("TRUST_PROXY_HEADERS", "");
+      const noneInTest = new NextRequest("https://app.coax.test");
+      expect(getClientIp(noneInTest)).toBe("unknown");
+    } finally {
+      vi.unstubAllEnvs();
     }
-    expect(resolveClientIp({}, false, { failClosed: false })).toBe("unknown");
-    expect(
-      resolveClientIp(
-        { cfConnectingIp: "203.0.113.9" },
-        false,
-        { failClosed: true },
-      ),
-    ).toBe("203.0.113.9");
-    expect(() =>
-      resolveClientIp({ cfConnectingIp: "!!!" }, false, { failClosed: true }),
-    ).toThrowError(AppError);
-
-    // Production getClientIp behavior.
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("TRUST_PROXY_HEADERS", "");
-    const none = new NextRequest("https://app.coax.test");
-    expect(() => getClientIp(none)).toThrowError(AppError);
-    try {
-      getClientIp(none);
-    } catch (err) {
-      expect(err).toMatchObject({ code: "INTERNAL_ERROR" });
-    }
-
-    const viaCf = new NextRequest("https://app.coax.test", {
-      headers: { "cf-connecting-ip": "203.0.113.5" },
-    });
-    expect(getClientIp(viaCf)).toBe("203.0.113.5");
-
-    const viaForwarded = new NextRequest("https://app.coax.test", {
-      headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.7" },
-    });
-    expect(() => getClientIp(viaForwarded)).toThrowError(AppError);
-
-    vi.stubEnv("TRUST_PROXY_HEADERS", "true");
-    expect(getClientIp(viaForwarded)).toBe("198.51.100.7");
-
-    // Non-production preserves the unknown fallback.
-    vi.stubEnv("NODE_ENV", "test");
-    vi.stubEnv("TRUST_PROXY_HEADERS", "");
-    const noneInTest = new NextRequest("https://app.coax.test");
-    expect(getClientIp(noneInTest)).toBe("unknown");
   });
 });
 

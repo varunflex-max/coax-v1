@@ -17,7 +17,7 @@ import {
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen text-coax-text">
+    <div className="min-h-screen text-coax-text overflow-x-hidden">
       <AppHeader />
 
       <HeroStage>
@@ -71,7 +71,7 @@ export default function HomePage() {
                         </svg>
                       </Link>
                       <Link
-                        href="/site/brightsmile"
+                        href="/demo"
                         className="coax-glass-btn inline-flex h-11 items-center justify-center rounded-full border border-white/75 bg-white/58 px-5 font-sans text-[13.5px] font-semibold tracking-[-0.01em] text-[#0b1311] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_10px_24px_-12px_rgba(12,34,30,0.2)] hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
                       >
                         View live clinic site
@@ -198,7 +198,7 @@ export default function HomePage() {
                 </h2>
               </div>
               <Link
-                href="/site/brightsmile/book"
+                href="/demo"
                 className="coax-arrow-nudge coax-apple-badge coax-glass-btn inline-flex items-center gap-1.5 rounded-full border border-white/75 bg-white/45 px-3.5 py-1.5 font-display text-xs font-semibold text-coax-primary hover:bg-white/70"
               >
                 <span>Try the booking flow</span>
@@ -255,9 +255,9 @@ export default function HomePage() {
                   Renewal Policy
                 </p>
                 <p className="mt-0.5">
-                  Monthly subscriptions renew automatically each billing cycle
-                  until cancelled. 6-month plans renew manually with advance
-                  reminders before expiry.
+                  All plans are renewed manually. COAX does not store your card
+                  or charge you automatically; your billing dashboard shows the
+                  expiry date and lets you renew in one checkout.
                 </p>
               </div>
               <div>
@@ -301,7 +301,7 @@ export default function HomePage() {
                 <h2 className="font-sans mt-2 text-2xl font-medium tracking-[-0.025em] text-white sm:text-[2.15rem]">
                   Ready to calm your clinic?
                 </h2>
-                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-white/85 sm:text-sm">
+                <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-coax-on-primary-muted sm:text-sm">
                   Launch your clinic site, invite staff, and take bookings today.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -315,7 +315,7 @@ export default function HomePage() {
                     </svg>
                   </Link>
                   <Link
-                    href="/site/brightsmile"
+                    href="/demo"
                     className="coax-apple-badge coax-glass-btn coax-smooth-pop inline-flex h-10 items-center rounded-full border border-white/35 bg-white/10 px-5 font-display text-[13px] font-semibold text-white hover:bg-white/20"
                   >
                     Explore example site

@@ -204,6 +204,8 @@ export async function middleware(request: NextRequest) {
     path.startsWith("/api/clinics/") ||
     path.startsWith("/api/onboarding/") ||
     path.startsWith("/api/platform-admin/") ||
+    path.startsWith("/api/auth/") ||
+    path.startsWith("/api/legal/") ||
     path.includes("/admin") ||
     path.includes("/patient")
   ) {

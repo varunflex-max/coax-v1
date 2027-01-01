@@ -79,7 +79,7 @@ export function RbacShowcase() {
             <h2 className="font-sans mt-2 text-2xl font-medium leading-[1.14] tracking-[-0.025em] text-white sm:text-[1.85rem]">
               Right screen, right role.
             </h2>
-            <p className="mt-2 text-xs leading-relaxed text-white/85 sm:text-[13px]">
+            <p className="mt-2 text-xs leading-relaxed text-coax-on-primary-muted sm:text-[13px]">
               Click a role card to inspect its exact access boundary.
             </p>
           </div>
@@ -97,7 +97,7 @@ export function RbacShowcase() {
                 <span className="font-medium">{line}</span>
               </div>
             ))}
-            <p className="pt-1.5 text-[11px] text-white/70">{active.restricted}</p>
+            <p className="pt-1.5 text-[11px] text-coax-on-primary-muted">{active.restricted}</p>
           </div>
         </div>
       </ScrollReveal>

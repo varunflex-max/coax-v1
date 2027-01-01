@@ -37,6 +37,11 @@ describe("Stage 8 database migrations & RLS security", () => {
       "0019_harden_patient_document_storage_policies.sql",
       "0020_rls_mfa_entitlement_hardening.sql",
       "0021_transactional_rpcs_booking_reschedule_clinic.sql",
+      "0022_razorpay_webhook_lifecycle_and_idempotency.sql",
+      "0023_fix_audit_log_append_only_trigger.sql",
+      "0024_audit_outbox_and_retry.sql",
+      "0025_fix_rate_limits_cleanup_and_schedule.sql",
+      "0026_forensic_sql_rls_and_rpc_fixes.sql",
     ]);
   });
 
@@ -119,38 +124,74 @@ describe("Stage 8 database migrations & RLS security", () => {
 
     // New helper: auth_is_aal2()
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_is_aal2()");
-    expect(sql).toContain("current_setting('request.jwt.claims', true)::jsonb ->> 'aal'");
+    expect(sql).toContain("current_setting('request.jwt.claims', true)");
+    expect(sql).toContain("::jsonb ->> 'aal'");
+    expect(sql).toContain("COALESCE");
+    expect(sql).toContain("NULLIF");
     expect(sql).toContain("RETURNS BOOLEAN");
     expect(sql).toContain("SECURITY DEFINER");
     expect(sql).toContain("SET search_path = public, pg_temp");
 
-    // New helper: auth_email_confirmed()
+    // New helper: auth_email_confirmed() — strict boolean via EXISTS
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_email_confirmed()");
-    expect(sql).toContain("current_setting('request.jwt.claims', true)::jsonb ->> 'email_confirmed_at'");
+    expect(sql).toContain("SELECT EXISTS (");
+    expect(sql).toContain("SELECT 1 FROM auth.users");
+    expect(sql).toContain("WHERE id = auth.uid()");
+    expect(sql).toContain("AND email_confirmed_at IS NOT NULL");
     expect(sql).toContain("RETURNS BOOLEAN");
     expect(sql).toContain("SECURITY DEFINER");
     expect(sql).toContain("SET search_path = public, pg_temp");
+    // Old pattern (direct column access) must be gone
+    expect(sql).not.toContain("auth.users.email_confirmed_at IS NOT NULL\n  FROM auth.users\n  WHERE auth.users.id = auth.uid()");
 
-    // Hardened auth_has_clinic_role with MFA, email, entitlement checks
-    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_has_clinic_role(");
+    // Scoped helper: auth_has_clinic_role_scoped (3 args, NO DEFAULT)
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_has_clinic_role_scoped(");
     expect(sql).toContain("target_clinic_id UUID");
     expect(sql).toContain("allowed_roles public.clinic_role[]");
+    expect(sql).toContain("p_allow_owner_exception BOOLEAN");
+    // Must NOT have DEFAULT
+    expect(sql).not.toContain("p_allow_owner_exception BOOLEAN DEFAULT");
     expect(sql).toContain("RETURNS BOOLEAN");
     expect(sql).toContain("SECURITY DEFINER");
     expect(sql).toContain("SET search_path = public, pg_temp");
-    // MFA enforcement: if user has verified TOTP factor, require AAL2
+    // MFA enforcement
     expect(sql).toContain("auth.mfa_factors");
     expect(sql).toContain("factor_type = 'totp'");
     expect(sql).toContain("status = 'verified'");
     expect(sql).toContain("public.auth_is_aal2()");
     // Email confirmation enforcement
     expect(sql).toContain("public.auth_email_confirmed()");
-    // Entitlement enforcement: subscription must be active/trialing and not expired
-    expect(sql).toContain("LEFT JOIN public.subscriptions s");
+    // Entitlement enforcement: clean parentheses around s.status condition
     expect(sql).toContain("s.status IN ('active', 'trialing')");
     expect(sql).toContain("s.trial_ends_at > now()");
-    // Owner exception preserved
-    expect(sql).toContain("c.owner_user_id = auth.uid()");
+    expect(sql).toContain("p_allow_owner_exception AND c.owner_user_id = auth.uid()");
+    // Fail-closed: no s.id IS NULL OR prefix in active entitlement check
+    const rollbackIdx = sql.indexOf("-- Rollback");
+    const activeSql = rollbackIdx !== -1 ? sql.slice(0, rollbackIdx) : sql;
+    expect(activeSql).toContain("s.status IN ('active', 'trialing')");
+    expect(activeSql).toContain("s.trial_ends_at > now()");
+    expect(activeSql).not.toContain("LEFT JOIN public.profiles p");
+
+    // 2-arg auth_has_clinic_role (EXACT signature preserved for 0001–0019 policies)
+    // Delegates to scoped helper with p_allow_owner_exception = false (fail closed)
+    // Extract just the 2-arg function definition (before the next CREATE OR REPLACE)
+    const twoArgFnStart = sql.indexOf("CREATE OR REPLACE FUNCTION public.auth_has_clinic_role(\n  target_clinic_id UUID,\n  allowed_roles public.clinic_role[]\n)");
+    const twoArgFnEnd = sql.indexOf("CREATE OR REPLACE FUNCTION", twoArgFnStart + 1);
+    const twoArgFn = twoArgFnEnd !== -1 ? sql.slice(twoArgFnStart, twoArgFnEnd) : sql.slice(twoArgFnStart);
+    expect(twoArgFn).toContain("target_clinic_id UUID");
+    expect(twoArgFn).toContain("allowed_roles public.clinic_role[]");
+    expect(twoArgFn).not.toContain("p_allow_owner_exception");
+    expect(twoArgFn).toContain("public.auth_has_clinic_role_scoped(target_clinic_id, allowed_roles, false)");
+    expect(twoArgFn).toContain("RETURNS BOOLEAN");
+    expect(twoArgFn).toContain("SECURITY DEFINER");
+    expect(twoArgFn).toContain("SET search_path = public, pg_temp");
+    // Grant for 2-arg signature
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_has_clinic_role(UUID, public.clinic_role[])");
+    expect(sql).toContain("TO anon, authenticated, service_role;");
+
+    // Grant for scoped 3-arg signature
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_has_clinic_role_scoped(UUID, public.clinic_role[], BOOLEAN)");
+    expect(sql).toContain("TO anon, authenticated, service_role;");
 
     // Hardened auth_is_platform_admin with MFA & email
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.auth_is_platform_admin()");
@@ -160,8 +201,6 @@ describe("Stage 8 database migrations & RLS security", () => {
     // Patient portal RLS hardening: remove portal_user_id from UPDATE policy
     expect(sql).toContain("DROP POLICY IF EXISTS patients_staff_or_portal_update ON public.patients;");
     expect(sql).toContain("CREATE POLICY patients_staff_update ON public.patients");
-    // The new CREATE POLICY patients_staff_update should NOT contain portal_user_id
-    // Check only the actual SQL statement (up to the semicolon), not the comments after
     const createPolicyIdx = sql.indexOf("CREATE POLICY patients_staff_update");
     const semicolonIdx = sql.indexOf(";", createPolicyIdx);
     const patientsStaffUpdatePolicy = semicolonIdx !== -1
@@ -169,9 +208,39 @@ describe("Stage 8 database migrations & RLS security", () => {
       : sql.slice(createPolicyIdx);
     expect(patientsStaffUpdatePolicy).not.toContain("portal_user_id = auth.uid()");
 
-    // Explicit grants (split across lines in SQL)
+    // Clinic sensitive columns: strengthened trigger blocks owner modifications
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.guard_clinic_sensitive_columns()");
+    expect(sql).toContain("auth.uid() IS NULL");
+    expect(sql).toContain("public.auth_is_platform_admin()");
+    expect(sql).toContain("NEW.owner_user_id IS DISTINCT FROM OLD.owner_user_id");
+    expect(sql).toContain("NEW.subscription_id IS DISTINCT FROM OLD.subscription_id");
+    expect(sql).toContain("NEW.deleted_at IS DISTINCT FROM OLD.deleted_at");
+    expect(sql).toContain("NEW.status IS DISTINCT FROM OLD.status");
+    expect(sql).toContain("Clinic status, subscription, ownership, and deletion state are managed server-side only");
+    expect(sql).toContain("DROP TRIGGER IF EXISTS trg_guard_clinic_sensitive_columns ON public.clinics;");
+    expect(sql).toContain("CREATE TRIGGER trg_guard_clinic_sensitive_columns");
+    expect(sql).toContain("BEFORE UPDATE ON public.clinics");
+    expect(sql).toContain("FOR EACH ROW EXECUTE FUNCTION public.guard_clinic_sensitive_columns()");
+
+    // Explicitly allowed read/export/billing SELECT policies using scoped helper with true
+    // 8a. clinics_owner_read
+    expect(sql).toContain("DROP POLICY IF EXISTS clinics_owner_read ON public.clinics;");
+    expect(sql).toContain("CREATE POLICY clinics_owner_read ON public.clinics");
+    expect(sql).toContain("public.auth_has_clinic_role_scoped(");
+    expect(sql).toContain("ARRAY['owner']::public.clinic_role[]");
+    expect(sql).toContain("true");
+    // 8b. subscriptions_owner_read
+    expect(sql).toContain("DROP POLICY IF EXISTS subscriptions_owner_read ON public.subscriptions;");
+    expect(sql).toContain("CREATE POLICY subscriptions_owner_read ON public.subscriptions");
+    expect(sql).toContain("public.auth_has_clinic_role_scoped(");
+    expect(sql).toContain("ARRAY['owner']::public.clinic_role[]");
+    expect(sql).toContain("true");
+
+    // Explicit grants
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_is_aal2() TO anon, authenticated, service_role;");
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_email_confirmed() TO anon, authenticated, service_role;");
+    expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_has_clinic_role_scoped(UUID, public.clinic_role[], BOOLEAN)");
+    expect(sql).toContain("TO anon, authenticated, service_role;");
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_has_clinic_role(UUID, public.clinic_role[])");
     expect(sql).toContain("TO anon, authenticated, service_role;");
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.auth_is_platform_admin() TO anon, authenticated, service_role;");
@@ -431,5 +500,131 @@ describe("Stage 8 database migrations & RLS security", () => {
     const auditSection = rlsSql.slice(rlsSql.indexOf("13. Clinic Activity Logs"));
     expect(auditSection).not.toContain("FOR UPDATE");
     expect(auditSection).not.toContain("FOR DELETE");
+  });
+
+  it("defines clinic-assets bucket and owner/manager write RLS policies in 0008", () => {
+    const sql = readMigration("0008_storage_buckets_and_policies.sql");
+
+    // Public read bucket for website assets must exclude SVG (stored-XSS vector).
+    expect(sql).toContain("'clinic-assets'");
+    expect(sql).toContain("ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']");
+    expect(sql).not.toContain("'image/svg+xml'");
+
+    for (const policy of [
+      "Public read clinic assets for active clinics",
+      "Owners/managers upload clinic assets",
+      "Owners/managers update clinic assets",
+      "Owners/managers delete clinic assets",
+    ]) {
+      expect(sql).toContain(`CREATE POLICY "${policy}"`);
+      const start = sql.indexOf(`CREATE POLICY "${policy}"`);
+      const next = sql.indexOf("CREATE POLICY", start + 1);
+      const body = sql.slice(start, next === -1 ? undefined : next);
+      expect(body, `${policy} bucket scope`).toContain(
+        "bucket_id = 'clinic-assets'",
+      );
+      expect(body, `${policy} clinic folder check`).toContain(
+        "(storage.foldername(name))[1]",
+      );
+      if (policy !== "Public read clinic assets for active clinics") {
+        expect(body, `${policy} owner/manager guard`).toContain(
+          "ARRAY['owner'::public.clinic_role]",
+        );
+        expect(body, `${policy} manager guard`).toContain(
+          "ARRAY['manager'::public.clinic_role]",
+        );
+        expect(body, `${policy} active membership`).toContain(
+          "cm.status = 'active'",
+        );
+      }
+    }
+  });
+
+  it("fixes clinic_activity_logs append-only trigger for FK NULL transition in 0023", () => {
+    const sql = readMigration("0023_fix_audit_log_append_only_trigger.sql");
+
+    expect(sql).toContain("CREATE OR REPLACE FUNCTION public.prevent_audit_log_mutation()");
+    expect(sql).toContain("OLD.actor_user_id IS NOT NULL");
+    expect(sql).toContain("AND NEW.actor_user_id IS NULL");
+    // Must freeze every other column when allowing the FK SET NULL update.
+    for (const col of [
+      "clinic_id",
+      "action",
+      "entity_type",
+      "entity_id",
+      "summary",
+      "created_at",
+    ]) {
+      expect(sql).toContain(`OLD.${col}`);
+      expect(sql).toContain(`NEW.${col}`);
+    }
+    expect(sql).toContain("trg_prevent_audit_log_update");
+    expect(sql).toContain("trg_prevent_audit_log_delete");
+    expect(sql).toContain(
+      "REVOKE UPDATE, DELETE ON public.clinic_activity_logs FROM anon, authenticated;",
+    );
+  });
+
+  it("defines audit_outbox retry table and service_role-only RPCs in 0024", () => {
+    const sql = readMigration("0024_audit_outbox_and_retry.sql");
+
+    expect(sql).toContain("CREATE TABLE IF NOT EXISTS public.audit_outbox");
+    expect(sql).toContain(
+      "CHECK (target_table IN ('clinic_activity_logs', 'account_security_events'))",
+    );
+    expect(sql).toContain("CREATE INDEX IF NOT EXISTS idx_audit_outbox_pending");
+    expect(sql).toContain("WHERE resolved_at IS NULL");
+    expect(sql).toContain("trg_audit_outbox_append_only");
+    expect(sql).toContain(
+      "REVOKE UPDATE, DELETE ON public.audit_outbox FROM anon, authenticated;",
+    );
+    expect(sql).toContain(
+      "REVOKE ALL ON FUNCTION public.enqueue_audit_outbox(TEXT, JSONB, TEXT, TEXT) FROM PUBLIC, anon, authenticated;",
+    );
+    expect(sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.enqueue_audit_outbox(TEXT, JSONB, TEXT, TEXT) TO service_role;",
+    );
+    expect(sql).toContain(
+      "REVOKE ALL ON FUNCTION public.retry_audit_outbox(INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;",
+    );
+    expect(sql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.retry_audit_outbox(INTEGER, INTEGER) TO service_role;",
+    );
+    expect(sql).toContain("cron.schedule('audit-outbox-retry'");
+  });
+
+  it("fixes cleanup_rate_limits window_reset_at column and schedules cron jobs in 0025", () => {
+    const sql = readMigration("0025_fix_rate_limits_cleanup_and_schedule.sql");
+    const rollbackIdx = sql.indexOf("-- Rollback");
+    const activeSql = rollbackIdx !== -1 ? sql.slice(0, rollbackIdx) : sql;
+
+    expect(activeSql).toContain("WHERE window_reset_at < now() - interval '1 day';");
+    expect(activeSql).not.toContain("window_start <");
+    expect(activeSql).toContain("SECURITY DEFINER");
+    expect(activeSql).toContain("SET search_path = public, pg_temp");
+    expect(activeSql).toContain(
+      "REVOKE ALL ON FUNCTION public.cleanup_rate_limits() FROM PUBLIC, anon, authenticated;",
+    );
+    expect(activeSql).toContain(
+      "GRANT EXECUTE ON FUNCTION public.cleanup_rate_limits() TO service_role;",
+    );
+    expect(activeSql).toContain("cron.schedule('rate-limits-cleanup'");
+    expect(activeSql).toContain("cron.schedule('webhook-events-cleanup'");
+    expect(activeSql).toContain("EXCEPTION WHEN undefined_function THEN");
+  });
+
+  it("hardens audit_outbox RLS, trigger search_path, claim_webhook_event, and clinic-assets policies in 0026", () => {
+    const sql = readMigration("0026_forensic_sql_rls_and_rpc_fixes.sql");
+
+    expect(sql).toContain("ALTER TABLE public.audit_outbox ENABLE ROW LEVEL SECURITY;");
+    expect(sql).toContain("REVOKE ALL ON public.audit_outbox FROM PUBLIC, anon, authenticated;");
+    expect(sql).toContain("RETURNING TRUE INTO v_claimed;");
+    expect(sql).toContain("RETURN COALESCE(v_claimed, FALSE);");
+    expect(sql).toContain("SET search_path = public, pg_temp");
+    expect(sql).toContain("DROP POLICY IF EXISTS \"Owners/managers upload clinic assets\" ON storage.objects;");
+    expect(sql).toContain("public.auth_has_clinic_role(");
+    expect(sql).toContain("pg_trigger_depth() > 1");
+    expect(sql).toContain("REVOKE ALL ON FUNCTION public.prevent_audit_log_mutation() FROM PUBLIC, anon, authenticated;");
+    expect(sql).toContain("REVOKE ALL ON FUNCTION public.prevent_audit_outbox_mutation() FROM PUBLIC, anon, authenticated;");
   });
 });

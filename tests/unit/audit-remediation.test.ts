@@ -9,20 +9,22 @@ function readRepoFile(relPath: string): string {
 }
 
 describe("audit remediation invariants", () => {
-  it("enforces detectSubscriptionLock uniformly across clinic registration", () => {
+  it("enforces subscription lock via atomic RPC in clinic registration", () => {
     const src = readRepoFile("src/modules/clinics/service.ts");
-    expect(src).toContain("detectSubscriptionLock");
     // RPC handles subscription lock internally; verify RPC is called
     expect(src).toContain("create_clinic_with_defaults");
+    expect(src).toContain("admin.rpc");
   });
 
-  it("enforces fetchSubscriptionLockReason on public website, booking, and patient portal", () => {
+  it("enforces subscription lock via atomic RPC on public website, booking, and patient portal", () => {
     const website = readRepoFile("src/modules/website/service.ts");
     expect(website).toContain("fetchSubscriptionLockReason");
     expect(website).toContain("subscription_id: subscriptionId, ...publicClinic");
 
     const appointments = readRepoFile("src/modules/appointments/service.ts");
-    expect(appointments).toContain("fetchSubscriptionLockReason");
+    // book_appointment RPC handles subscription lock internally
+    expect(appointments).toContain("book_appointment");
+    expect(appointments).toContain("admin.rpc");
 
     const portal = readRepoFile("src/app/api/clinics/[clinicId]/portal/route.ts");
     expect(portal).toContain("fetchSubscriptionLockReason");
@@ -97,7 +99,7 @@ describe("audit remediation invariants", () => {
     // (RLS-enforced) client, verifies ownership, and keeps step-up + window.
     expect(exportRoute).toContain("createSupabaseServerClient");
     expect(exportRoute).not.toContain("createSupabaseAdminClient");
-    expect(exportRoute).toContain("clinic.owner_user_id !== user.id");
+    expect(exportRoute).toContain("clinicData.owner_user_id !== user.id");
     expect(exportRoute).toContain("isWithinThirtyDayExportWindow");
     expect(exportRoute).toContain("await requireSensitiveStepUp(user)");
 

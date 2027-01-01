@@ -52,7 +52,7 @@ export async function generateStaffRegistrationCode(
       clinic_id: clinicId,
       code_hash: codeHash,
       bound_role: parsed.boundRole,
-      invited_email: parsed.invitedEmail ?? null,
+      invited_email: parsed.invitedEmail?.toLowerCase() ?? null,
       expires_at: expiresAt.toISOString(),
       created_by: ctx.user.id,
     })
@@ -267,6 +267,36 @@ export async function redeemStaffRegistrationCode(
     throw err;
   }
 
+  // Give newly onboarded dentists a default working week (Mon-Fri 09:00-17:00)
+  // when they have no schedule yet, so booking works immediately. Existing
+  // schedules are preserved via ignoreDuplicates.
+  if (claimedCode.bound_role === "dentist") {
+    try {
+      const { data: membership } = await admin
+        .from("clinic_memberships")
+        .select("id")
+        .eq("clinic_id", claimedCode.clinic_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (membership?.id) {
+        const defaultEntries = [1, 2, 3, 4, 5].map((dayOfWeek) => ({
+          clinic_id: claimedCode.clinic_id,
+          dentist_membership_id: membership.id,
+          day_of_week: dayOfWeek,
+          start_time: "09:00",
+          end_time: "17:00",
+          is_active: true,
+        }));
+        await admin.from("dentist_schedules").upsert(defaultEntries, {
+          onConflict: "clinic_id,dentist_membership_id,day_of_week",
+          ignoreDuplicates: true,
+        });
+      }
+    } catch {
+      // Best effort: owners/managers can configure working hours manually.
+    }
+  }
+
   await recordClinicAuditEvent({
     clinicId: claimedCode.clinic_id,
     actorUserId: user.id,
@@ -290,15 +320,24 @@ export async function revokeStaffRegistrationCode(
   await requireSensitiveStepUp(ctx.user);
   const supabase = await createSupabaseServerClient();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("staff_registration_codes")
     .update({ revoked_at: new Date().toISOString() })
     .eq("id", codeId)
     .eq("clinic_id", clinicId)
-    .is("used_at", null);
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .select("id")
+    .maybeSingle();
 
   if (error) {
     throw new AppError("INTERNAL_ERROR", "Unable to revoke registration code.");
+  }
+  if (!data) {
+    throw new AppError(
+      "NOT_FOUND",
+      "Unused registration code not found for this clinic.",
+    );
   }
 
   await recordClinicAuditEvent({

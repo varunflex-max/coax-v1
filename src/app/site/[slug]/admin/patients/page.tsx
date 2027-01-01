@@ -109,9 +109,9 @@ export default function AdminPatientsPage() {
           medicalConditions: medicalConditions || undefined,
         }),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Unable to create patient.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setError(json?.error?.message ?? "Unable to create patient.");
         return;
       }
       setFullName("");

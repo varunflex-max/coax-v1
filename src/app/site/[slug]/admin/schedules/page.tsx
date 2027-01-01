@@ -25,6 +25,7 @@ interface ScheduleRequestRow {
 
 interface DentistScheduleRow {
   id: string;
+  dentist_membership_id?: string;
   day_of_week: number;
   start_time: string;
   end_time: string;
@@ -34,7 +35,52 @@ interface DentistScheduleRow {
     | { profiles?: { full_name?: string } | { full_name?: string }[] }[];
 }
 
+interface DentistRow {
+  id: string;
+  roles: string[];
+  profiles?:
+    | { full_name?: string }
+    | { full_name?: string }[];
+}
+
+interface ScheduleDraftEntry {
+  dayOfWeek: number;
+  isActive: boolean;
+  startTime: string;
+  endTime: string;
+}
+
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const DEFAULT_START = "09:00";
+const DEFAULT_END = "17:00";
+
+function buildScheduleDraft(
+  membershipId: string,
+  schedules: DentistScheduleRow[],
+): ScheduleDraftEntry[] {
+  return Array.from({ length: 7 }, (_, dayOfWeek) => {
+    const existing = schedules.find(
+      (row) =>
+        row.dentist_membership_id === membershipId &&
+        row.day_of_week === dayOfWeek,
+    );
+    if (existing) {
+      return {
+        dayOfWeek,
+        isActive: existing.is_active,
+        startTime: existing.start_time.slice(0, 5),
+        endTime: existing.end_time.slice(0, 5),
+      };
+    }
+    return {
+      dayOfWeek,
+      isActive: dayOfWeek >= 1 && dayOfWeek <= 5,
+      startTime: DEFAULT_START,
+      endTime: DEFAULT_END,
+    };
+  });
+}
 
 const REQUEST_TYPE_LABEL: Record<ScheduleRequestRow["request_type"], string> = {
   leave: "Leave",
@@ -55,6 +101,15 @@ export default function AdminSchedulesPage() {
 
   const [schedules, setSchedules] = React.useState<DentistScheduleRow[]>([]);
   const [requests, setRequests] = React.useState<ScheduleRequestRow[]>([]);
+  const [dentists, setDentists] = React.useState<DentistRow[]>([]);
+  const [selectedDentistId, setSelectedDentistId] = React.useState("");
+  const [scheduleDraft, setScheduleDraft] = React.useState<
+    ScheduleDraftEntry[]
+  >(() => buildScheduleDraft("", []));
+  const [savingSchedule, setSavingSchedule] = React.useState(false);
+  const [scheduleNotice, setScheduleNotice] = React.useState<string | null>(
+    null,
+  );
   const [requestType, setRequestType] = React.useState<
     "leave" | "schedule_change"
   >("leave");
@@ -81,6 +136,19 @@ export default function AdminSchedulesPage() {
       }
       setSchedules(json.data.schedules ?? []);
       setRequests(json.data.requests ?? []);
+      setDentists(json.data.dentists ?? []);
+      const nextSchedules = (json.data.schedules ?? []) as DentistScheduleRow[];
+      const nextDentists = (json.data.dentists ?? []) as DentistRow[];
+      setSelectedDentistId((current) => {
+        const nextId =
+          current && nextDentists.some((d) => d.id === current)
+            ? current
+            : (nextDentists[0]?.id ?? "");
+        if (nextId) {
+          setScheduleDraft(buildScheduleDraft(nextId, nextSchedules));
+        }
+        return nextId;
+      });
     } catch {
       setError("Unable to load schedule requests.");
     } finally {
@@ -91,6 +159,61 @@ export default function AdminSchedulesPage() {
   React.useEffect(() => {
     void loadSchedules();
   }, [loadSchedules]);
+
+  function handleSelectDentist(membershipId: string) {
+    setSelectedDentistId(membershipId);
+    setScheduleNotice(null);
+    setScheduleDraft(buildScheduleDraft(membershipId, schedules));
+  }
+
+  function updateDraftEntry(
+    dayOfWeek: number,
+    patch: Partial<Omit<ScheduleDraftEntry, "dayOfWeek">>,
+  ) {
+    setScheduleDraft((prev) =>
+      prev.map((entry) =>
+        entry.dayOfWeek === dayOfWeek ? { ...entry, ...patch } : entry,
+      ),
+    );
+  }
+
+  async function handleSaveWorkingHours(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedDentistId) return;
+    const invalid = scheduleDraft.find(
+      (entry) => entry.isActive && entry.endTime <= entry.startTime,
+    );
+    if (invalid) {
+      setError(
+        `${DAY_NAMES[invalid.dayOfWeek]} end time must be after start time.`,
+      );
+      return;
+    }
+    setSavingSchedule(true);
+    setError(null);
+    setScheduleNotice(null);
+    try {
+      const res = await fetch(`/api/clinics/${clinic.id}/schedules`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dentistMembershipId: selectedDentistId,
+          entries: scheduleDraft,
+        }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        setError(json.error?.message ?? "Unable to save working hours.");
+        return;
+      }
+      setScheduleNotice("Working hours saved.");
+      await loadSchedules();
+    } catch {
+      setError("Network error while saving working hours. Please try again.");
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
 
   async function handleSubmitRequest(e: React.FormEvent) {
     e.preventDefault();
@@ -218,13 +341,106 @@ export default function AdminSchedulesPage() {
         </Card>
       )}
 
+      {canApprove && (
+        <Card title="Weekly Working Hours">
+          {dentists.length === 0 ? (
+            <p className="text-sm text-coax-subtle">
+              Add a dentist to the clinic first, then set their working hours
+              here so patients can book appointments.
+            </p>
+          ) : (
+            <form onSubmit={handleSaveWorkingHours} className="space-y-4">
+              <div className="max-w-sm">
+                <Select
+                  id="working-hours-dentist"
+                  label="Dentist"
+                  value={selectedDentistId}
+                  onChange={(e) => handleSelectDentist(e.target.value)}
+                  options={dentists.map((d) => {
+                    const profile = unwrapRelation(d.profiles);
+                    return {
+                      value: d.id,
+                      label: profile?.full_name || "Clinic Dentist",
+                    };
+                  })}
+                />
+              </div>
+              <div className="space-y-2">
+                {scheduleDraft.map((entry) => (
+                  <div
+                    key={entry.dayOfWeek}
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-coax-border p-2.5 text-sm"
+                  >
+                    <label className="flex min-h-10 w-28 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={entry.isActive}
+                        onChange={(e) =>
+                          updateDraftEntry(entry.dayOfWeek, {
+                            isActive: e.target.checked,
+                          })
+                        }
+                        className="h-4 w-4"
+                      />
+                      <span className="font-medium text-coax-text">
+                        {DAY_NAMES[entry.dayOfWeek]}
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-coax-muted">
+                      From
+                      <input
+                        type="time"
+                        value={entry.startTime}
+                        disabled={!entry.isActive}
+                        required={entry.isActive}
+                        onChange={(e) =>
+                          updateDraftEntry(entry.dayOfWeek, {
+                            startTime: e.target.value,
+                          })
+                        }
+                        className="h-10 rounded-md border border-coax-border bg-white px-2 text-sm text-coax-text disabled:opacity-50"
+                      />
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-coax-muted">
+                      To
+                      <input
+                        type="time"
+                        value={entry.endTime}
+                        disabled={!entry.isActive}
+                        required={entry.isActive}
+                        onChange={(e) =>
+                          updateDraftEntry(entry.dayOfWeek, {
+                            endTime: e.target.value,
+                          })
+                        }
+                        className="h-10 rounded-md border border-coax-border bg-white px-2 text-sm text-coax-text disabled:opacity-50"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+              {scheduleNotice && (
+                <Alert tone="success">{scheduleNotice}</Alert>
+              )}
+              <Button type="submit" size="sm" disabled={savingSchedule}>
+                {savingSchedule ? "Saving…" : "Save Working Hours"}
+              </Button>
+            </form>
+          )}
+        </Card>
+      )}
+
       <Card title="Dentist Weekly Schedules">
         {loading ? (
           <p className="text-sm text-coax-subtle">Loading dentist schedules…</p>
         ) : schedules.length === 0 ? (
           <EmptyState
             title="No weekly schedules configured"
-            description="Dentist working hours will appear here once configured."
+            description={
+              canApprove
+                ? "Set a dentist's working hours above so patients can book appointments."
+                : "Ask a clinic owner or manager to configure weekly working hours."
+            }
           />
         ) : (
           <div className="divide-y divide-coax-border">

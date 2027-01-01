@@ -35,6 +35,13 @@ export function ConfirmDialog({
   const panelRef = React.useRef<HTMLDivElement>(null);
   const cancelRef = React.useRef<HTMLButtonElement>(null);
   const restoreFocusRef = React.useRef<HTMLElement | null>(null);
+  const onCancelRef = React.useRef(onCancel);
+  const confirmVariantRef = React.useRef(confirmVariant);
+
+  React.useEffect(() => {
+    onCancelRef.current = onCancel;
+    confirmVariantRef.current = confirmVariant;
+  });
 
   React.useEffect(() => {
     if (open) {
@@ -65,7 +72,7 @@ export function ConfirmDialog({
 
     // Land on the non-destructive choice for a destructive dialog.
     const focusTimer = window.setTimeout(() => {
-      if (confirmVariant === "danger") {
+      if (confirmVariantRef.current === "danger") {
         cancelRef.current?.focus();
       } else {
         panelRef.current?.focus();
@@ -75,7 +82,7 @@ export function ConfirmDialog({
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
         e.preventDefault();
-        onCancel();
+        onCancelRef.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -102,8 +109,9 @@ export function ConfirmDialog({
       window.clearTimeout(focusTimer);
       window.removeEventListener("keydown", handleKeyDown);
       restoreFocusRef.current?.focus?.();
+      restoreFocusRef.current = null;
     };
-  }, [open, onCancel, confirmVariant]);
+  }, [open]);
 
   if (!rendered) return null;
 

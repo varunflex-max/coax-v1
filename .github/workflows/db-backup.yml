@@ -1,0 +1,107 @@
+name: Database Backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly at 03:00 UTC
+    - cron: '0 3 * * *'
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+  # S3-compatible storage for backup files
+  BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+  BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+  BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+  BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+  # Optional: Slack/email alert on failure
+  ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+
+jobs:
+  backup:
+    name: Backup Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pg_dump (PostgreSQL 16)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client-16
+          pg_dump --version
+
+      - name: Create backup directory
+        run: mkdir -p /tmp/backups
+
+      - name: Generate timestamp
+        id: timestamp
+        run: echo "ts=$(date -u +'%Y%m%d_%H%M%S')" >> $GITHUB_OUTPUT
+
+      - name: Run pg_dump (schema + data)
+        id: pgdump
+        run: |
+          BACKUP_FILE="/tmp/backups/coax_v1_${{ steps.timestamp.outputs.ts }}.dump"
+          pg_dump \
+            --host="db.${{ env.SUPABASE_PROJECT_REF }}.supabase.co" \
+            --port=5432 \
+            --username="postgres" \
+            --dbname="postgres" \
+            --format=custom \
+            --compress=6 \
+            --no-owner \
+            --no-privileges \
+            --file="${BACKUP_FILE}" \
+            2>&1 | tee /tmp/pgdump.log
+          echo "file=${BACKUP_FILE}" >> $GITHUB_OUTPUT
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+
+      - name: Verify backup integrity
+        run: |
+          # Verify archive is non-empty and readable by pg_restore before upload
+          FILE="${{ steps.pgdump.outputs.file }}"
+          if [ ! -s "$FILE" ]; then
+            echo "Backup file is empty!"
+            exit 1
+          fi
+          pg_restore --list "$FILE" > /dev/null
+          echo "Backup integrity verified: $(basename "$FILE")"
+
+      - name: Upload backup to S3
+        run: |
+          aws s3 cp \
+            "${{ steps.pgdump.outputs.file }}" \
+            "s3://${{ env.BACKUP_S3_BUCKET }}/coax-v1/$(basename "${{ steps.pgdump.outputs.file }}")" \
+            --endpoint-url="${{ env.BACKUP_S3_ENDPOINT }}"
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.BACKUP_S3_SECRET_ACCESS_KEY }}
+
+      - name: Clean up old local backups
+        run: |
+          find /tmp/backups -name "coax_v1_*.dump" -mtime +7 -delete
+
+      - name: Alert on failure
+        if: failure()
+        run: |
+          if [ -n "${{ env.ALERT_WEBHOOK_URL }}" ]; then
+            curl -X POST "${{ env.ALERT_WEBHOOK_URL }}" \
+              -H "Content-Type: application/json" \
+              -d "{\"text\":\"⚠️ COAX V1 database backup failed at $(date -u). Check GitHub Actions run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\"}"
+          fi
+
+      - name: Success notification
+        if: success()
+        run: |
+          echo "✅ Database backup completed successfully"
+          echo "File: $(basename "${{ steps.pgdump.outputs.file }}")"
+          echo "Size: $(du -h "${{ steps.pgdump.outputs.file }}" | cut -f1)"
+          if [ -n "${{ env.ALERT_WEBHOOK_URL }}" ]; then
+            curl -X POST "${{ env.ALERT_WEBHOOK_URL }}" \
+              -H "Content-Type: application/json" \
+              -d "{\"text\":\"✅ COAX V1 database backup completed: $(basename "${{ steps.pgdump.outputs.file }}")\"}"
+          fi

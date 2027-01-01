@@ -14,6 +14,7 @@ describe("durable rate limiter fail-closed behavior", () => {
 
   afterEach(() => {
     mocks.rpc.mockReset();
+    vi.unstubAllEnvs();
     if (originalUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
     else process.env.NEXT_PUBLIC_SUPABASE_URL = originalUrl;
     if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -47,6 +48,27 @@ describe("durable rate limiter fail-closed behavior", () => {
 
     await expect(
       checkRateLimit("fail-closed-throw", 5, 60_000),
+    ).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+  });
+
+  it("falls back to in-memory limiter when the RPC function does not exist (SQLSTATE 42883) in non-production", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "synthetic-service-key";
+    vi.stubEnv("NODE_ENV", "development");
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "42883" } });
+
+    const result = await checkRateLimit("fallback-42883-nonprod", 5, 60_000);
+    expect(result).toEqual({ allowed: true, remaining: 4 });
+  });
+
+  it("fails closed on SQLSTATE 42883 in production", async () => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "synthetic-service-key";
+    vi.stubEnv("NODE_ENV", "production");
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: "42883" } });
+
+    await expect(
+      checkRateLimit("fail-closed-42883-prod", 5, 60_000),
     ).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
   });
 

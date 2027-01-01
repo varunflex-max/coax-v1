@@ -4,7 +4,7 @@ import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Select } from "@/components/ui/FormControls";
+import { Select, Input } from "@/components/ui/FormControls";
 import { Alert, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import {
   appointmentStatusLabel,
@@ -37,6 +37,14 @@ interface AppointmentRow {
 interface DentistOption {
   id: string;
   profiles?: { full_name?: string } | { full_name?: string }[];
+}
+
+interface PaginationInfo {
+  limit: number;
+  offset: number;
+  total: number;
+  totalPages: number;
+  currentPage: number;
 }
 
 type WritableStatus = "confirmed" | "checked_in" | "completed" | "cancelled";
@@ -115,6 +123,8 @@ export default function AdminAppointmentsPage() {
   const [appointments, setAppointments] = React.useState<AppointmentRow[]>([]);
   const [dentists, setDentists] = React.useState<DentistOption[]>([]);
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [assignDentist, setAssignDentist] = React.useState<
     Record<string, string>
   >({});
@@ -126,30 +136,71 @@ export default function AdminAppointmentsPage() {
     id: string;
     patient: string;
   } | null>(null);
+  
+  // Pagination state
+  const [pagination, setPagination] = React.useState<PaginationInfo>({
+    limit: 20,
+    offset: 0,
+    total: 0,
+    totalPages: 0,
+    currentPage: 1,
+  });
+
+  // Debounce search query and reset to page 1 when search text changes
+  const prevSearchRef = React.useRef(searchQuery);
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      if (prevSearchRef.current !== searchQuery) {
+        prevSearchRef.current = searchQuery;
+        setDebouncedSearch(searchQuery);
+        setPagination((p) => (p.offset === 0 ? p : { ...p, offset: 0, currentPage: 1 }));
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const loadAppointments = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/clinics/${clinic.id}/appointments`, {
+      const params = new URLSearchParams();
+      params.set("limit", String(pagination.limit));
+      params.set("offset", String(pagination.offset));
+      if (statusFilter !== "all") {
+        params.set("status", statusFilter);
+      }
+      if (debouncedSearch) {
+        params.set("q", debouncedSearch);
+      }
+      
+      const res = await fetch(`/api/clinics/${clinic.id}/appointments?${params}`, {
         cache: "no-store",
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error?.message ?? "Unable to load appointments.");
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setError(json?.error?.message ?? "Unable to load appointments.");
         return;
       }
-      // The API returns { data: rows, pagination } for appointments.
-      const rows = (json.data.appointments?.data ?? []) as AppointmentRow[];
+      // The API returns { data: { appointments: { data, pagination }, dentists } }
+      const apiData = json.data.appointments;
+      const rows = (apiData?.data ?? []) as AppointmentRow[];
       setAppointments(rows);
       setDentists(json.data.dentists ?? []);
+      if (apiData?.pagination) {
+        setPagination((prev) => ({
+          ...prev,
+          total: apiData.pagination.total,
+          totalPages: apiData.pagination.totalPages,
+          currentPage: apiData.pagination.currentPage,
+        }));
+      }
     } catch {
       setError("Unable to load appointments.");
     } finally {
       setLoading(false);
     }
-  }, [clinic.id]);
+  }, [clinic.id, pagination.limit, pagination.offset, statusFilter, debouncedSearch]);
 
   React.useEffect(() => {
     void loadAppointments();
@@ -296,23 +347,72 @@ export default function AdminAppointmentsPage() {
               : "No requests waiting for approval."}
           </p>
         </div>
-        <div className="w-52">
-          <Select
-            id="appt-filter"
-            label="Status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            options={[
-              { value: "all", label: "All statuses" },
-              { value: "requested", label: "Awaiting approval" },
-              { value: "confirmed", label: "Confirmed" },
-              { value: "checked_in", label: "Checked in" },
-              { value: "completed", label: "Completed" },
-              { value: "cancelled", label: "Cancelled" },
-            ]}
-          />
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-52">
+            <Select
+              id="appt-filter"
+              label="Status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPagination((prev) =>
+                  prev.offset === 0 ? prev : { ...prev, offset: 0, currentPage: 1 },
+                );
+              }}
+              options={[
+                { value: "all", label: "All statuses" },
+                { value: "requested", label: "Awaiting approval" },
+                { value: "confirmed", label: "Confirmed" },
+                { value: "checked_in", label: "Checked in" },
+                { value: "completed", label: "Completed" },
+                { value: "cancelled", label: "Cancelled" },
+                { value: "no_show", label: "No show" },
+                { value: "rescheduled", label: "Rescheduled" },
+              ]}
+            />
+          </div>
+          <div className="w-64">
+            <Input
+              id="appt-search"
+              label="Search"
+              placeholder="Patient, treatment..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full"
+            />
+          </div>
         </div>
       </div>
+
+      {/* Pagination controls */}
+      {pagination.totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-coax-muted">
+            Showing {((pagination.currentPage - 1) * pagination.limit) + 1}–{Math.min(pagination.currentPage * pagination.limit, pagination.total)} of {pagination.total} appointments
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pagination.currentPage === 1}
+              onClick={() => setPagination((prev) => ({ ...prev, offset: prev.offset - prev.limit, currentPage: prev.currentPage - 1 }))}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-coax-text">
+              Page {pagination.currentPage} of {pagination.totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pagination.currentPage === pagination.totalPages}
+              onClick={() => setPagination((prev) => ({ ...prev, offset: prev.offset + prev.limit, currentPage: prev.currentPage + 1 }))}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       {notice && <Alert tone="success">{notice}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}

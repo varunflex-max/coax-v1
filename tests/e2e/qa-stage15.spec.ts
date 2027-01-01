@@ -21,14 +21,28 @@ test.describe("Stage 15 Health, Correlation & Web Vitals Verification", () => {
   test("measures Core Web Vitals & page load performance on landing and public site", async ({
     page,
   }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
     const start = Date.now();
-    await page.goto("/");
+    await page.goto("/", { waitUntil: "domcontentloaded" });
     const loadMs = Date.now() - start;
     expect(loadMs).toBeLessThan(10_000);
 
-    const hasReporter = await page.evaluate(
-      () => typeof window !== "undefined",
-    );
-    expect(hasReporter).toBe(true);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    const navigationTiming = await page.evaluate(() => {
+      const entry = performance.getEntriesByType("navigation")[0] as
+        | PerformanceNavigationTiming
+        | undefined;
+      return entry
+        ? {
+            domContentLoaded: entry.domContentLoadedEventEnd,
+            responseStatus: entry.responseStatus,
+          }
+        : null;
+    });
+    expect(navigationTiming).not.toBeNull();
+    expect(navigationTiming?.domContentLoaded).toBeGreaterThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
   });
 });

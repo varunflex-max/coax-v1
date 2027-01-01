@@ -71,9 +71,12 @@
   /* Typography colors — deeper, noticeable contrast (WCAG 2.2 AA/AAA) */
   --coax-text: #0e1614;
   --coax-text-muted: #2d3835;
-  --coax-text-subtle: #43504c;
+  --coax-text-subtle: #3a4743;
   --coax-on-dark: #f8f7f3;
-  --coax-on-dark-muted: rgba(248, 247, 243, 0.86);
+  --coax-on-dark-muted: #e6efec;
+  /* Text on brand primary surfaces (WCAG AA >= 4.5:1 on primary, hover, and #0F766E) */
+  --coax-on-primary: #ffffff;
+  --coax-on-primary-muted: #e6efec;
   --coax-disabled: #e2ded5;
 
   /* Deeper semantic statuses (clinical safety preserved + unmistakable legibility) */
@@ -202,6 +205,10 @@
   --color-coax-text: var(--coax-text);
   --color-coax-muted: var(--coax-text-muted);
   --color-coax-subtle: var(--coax-text-subtle);
+  --color-coax-on-dark: var(--coax-on-dark);
+  --color-coax-on-dark-muted: var(--coax-on-dark-muted);
+  --color-coax-on-primary: var(--coax-on-primary);
+  --color-coax-on-primary-muted: var(--coax-on-primary-muted);
   --color-coax-disabled: var(--coax-disabled);
   --color-coax-success: var(--coax-success);
   --color-coax-success-bg: var(--coax-success-bg);
@@ -1841,7 +1848,10 @@ textarea {
   .coax-hero-expand-surface,
   .coax-hero-media,
   .coax-editorial-line,
-  .coax-chip-panel-in {
+  .coax-chip-panel-in,
+  .coax-price-swap,
+  .coax-modal-backdrop[data-state],
+  .coax-modal-panel[data-state] {
     animation: none !important;
   }
 

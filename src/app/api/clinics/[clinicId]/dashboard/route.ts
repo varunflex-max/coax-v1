@@ -17,6 +17,17 @@ export async function GET(
 
     const canReadClinical = hasClinicPermission(ctx.roles, "clinical_notes:read");
 
+    let activityFeedQuery = supabase
+      .from("clinic_activity_logs")
+      .select("id, action, summary, created_at")
+      .eq("clinic_id", clinicId)
+      .order("created_at", { ascending: false })
+      .limit(15);
+
+    if (!canReadClinical) {
+      activityFeedQuery = activityFeedQuery.not("action", "like", "clinical_visit%");
+    }
+
     const [
       { count: appointmentCount, error: appointmentCountErr },
       { count: pendingRequestsCount, error: pendingRequestsCountErr },
@@ -55,12 +66,7 @@ export async function GET(
         .in("status", ["requested", "confirmed", "checked_in", "rescheduled"])
         .order("starts_at", { ascending: true })
         .limit(10),
-      supabase
-        .from("clinic_activity_logs")
-        .select("id, action, summary, created_at")
-        .eq("clinic_id", clinicId)
-        .order("created_at", { ascending: false })
-        .limit(15),
+      activityFeedQuery,
     ]);
 
     if (
