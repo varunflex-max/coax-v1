@@ -30,9 +30,7 @@ vi.mock("@/server/logging/audit", () => ({
   recordClinicAuditEvent: mocks.recordClinicAuditEvent,
 }));
 
-vi.mock("@/modules/patients/service", () => ({
-  updateClinicPatient: vi.fn(),
-}));
+// Don't mock patients/service - let the actual implementation run with mocked Supabase client
 
 import { GET as exportGet } from "@/app/api/clinics/[clinicId]/export/route";
 import { GET as dashboardGet } from "@/app/api/clinics/[clinicId]/dashboard/route";
@@ -217,7 +215,7 @@ describe("patient detail route secondary query errors", () => {
     const json = await res.json();
     expect(json.ok).toBe(false);
     expect(json.error.code).toBe("INTERNAL_ERROR");
-    expect(json.error.message).toBe("Unable to load patient appointments.");
+    expect(json.error.message).toBe("Unable to load appointments.");
     expect(mocks.recordClinicAuditEvent).not.toHaveBeenCalled();
   });
 

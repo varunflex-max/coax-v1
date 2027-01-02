@@ -7,6 +7,11 @@
     "nodejs_compat",
     "global_fetch_strictly_public"
   ],
+  "vars": {
+    "NEXT_PUBLIC_ROOT_DOMAIN": "coax-healthcare.com",
+    "RESEND_FROM_EMAIL": "no-reply@mail.coax-healthcare.com",
+    "RESEND_FROM_NAME": "COAX"
+  },
   "observability": {
     "logs": {
       "enabled": true,
@@ -48,6 +53,11 @@
     },
     "production": {
       "name": "coax-healthcare1",
+      "vars": {
+        "NEXT_PUBLIC_ROOT_DOMAIN": "coax-healthcare.com",
+        "RESEND_FROM_EMAIL": "no-reply@mail.coax-healthcare.com",
+        "RESEND_FROM_NAME": "COAX"
+      },
       "assets": {
         "directory": ".open-next/assets",
         "binding": "ASSETS"

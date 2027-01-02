@@ -45,3 +45,6 @@ next-env.d.ts
 /skills/
 /.deepeval/
 /.freebuff/
+
+# Supabase local temp artifacts
+supabase/.temp/

@@ -97,26 +97,22 @@ describe("Razorpay Webhook Lifecycle & Idempotency", () => {
     });
   });
 
-  describe("Webhook route: idempotency guard uses claim_webhook_event pattern", () => {
-    it("checks for existing webhook event before processing (legacy pattern in current code)", () => {
-      // Current implementation uses SELECT then INSERT - will be refactored to use claim_webhook_event
-      expect(webhookRoute).toContain("from(\"webhook_events\")");
-      expect(webhookRoute).toContain(".select(\"id\")");
-      expect(webhookRoute).toContain(".eq(\"id\", eventId)");
-      expect(webhookRoute).toContain(".maybeSingle()");
-      expect(webhookRoute).toContain("if (existing) {");
+  describe("Webhook route: idempotency guard uses claim_webhook_event RPC", () => {
+    it("calls claim_webhook_event RPC for atomic idempotency", () => {
+      expect(webhookRoute).toContain("claim_webhook_event");
+      expect(webhookRoute).toContain("p_event_id: eventId");
+      expect(webhookRoute).toContain("p_event_type: eventType");
+    });
+
+    it("returns deduplicated: true when claim_webhook_event returns false", () => {
+      expect(webhookRoute).toContain("if (!claimed) {");
       expect(webhookRoute).toContain("deduplicated: true");
     });
 
-    it("inserts webhook event after successful processing", () => {
-      expect(webhookRoute).toContain("from(\"webhook_events\").insert({");
-      expect(webhookRoute).toContain("id: eventId");
-      expect(webhookRoute).toContain("event_type: eventType");
-    });
-
-    it("handles unique constraint violation on insert as deduplication", () => {
-      expect(webhookRoute).toContain("insertEventErr.code === \"23505\"");
-      expect(webhookRoute).toContain("deduplicated: true");
+    it("marks event processed/failed/ignored via RPC after handling", () => {
+      expect(webhookRoute).toContain("mark_webhook_event_processed");
+      expect(webhookRoute).toContain("mark_webhook_event_failed");
+      expect(webhookRoute).toContain("mark_webhook_event_ignored");
     });
   });
 

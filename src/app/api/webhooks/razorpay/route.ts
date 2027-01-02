@@ -412,7 +412,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, deduplicated: true });
     }
 
-    let outcome: Record<string, unknown>;
+    let outcome: Record<string, unknown> = { ignored: true, reason: "unhandled_event" };
     let markStatus: "processed" | "failed" | "ignored" = "processed";
     let markError: string | null = null;
     try {

@@ -1,9 +1,34 @@
 import { expect, test } from "@playwright/test";
 
+const isPlaceholderSupabase =
+  !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.NEXT_PUBLIC_SUPABASE_URL.includes("ci-placeholder.supabase.co");
+
 test.describe("COAX V1 Stage 6 frontend journeys", () => {
   test("staff onboarding rejects a code that is not a live issued code", async ({
     page,
   }) => {
+    if (isPlaceholderSupabase) {
+      await page.route("**/api/onboarding/staff*", async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: false,
+            error: {
+              code: "NOT_FOUND",
+              message:
+                "This registration code is invalid, expired, or already used. Ask your Clinic Owner or Manager for a new code.",
+            },
+          }),
+        });
+      });
+    }
+
     await page.goto("/onboarding/staff", { waitUntil: "networkidle" });
 
     await page.getByLabel(/Staff Email/i).fill("new.dentist@example.com");
@@ -29,6 +54,26 @@ test.describe("COAX V1 Stage 6 frontend journeys", () => {
   test("public clinic route has no demo fallback when clinic is unseeded (BUG-007)", async ({
     page,
   }) => {
+    if (isPlaceholderSupabase) {
+      await page.route("**/api/site/brightsmile", async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: false,
+            error: {
+              code: "NOT_FOUND",
+              message: "Clinic not found.",
+            },
+          }),
+        });
+      });
+    }
+
     await page.goto("/site/brightsmile");
     await expect(
       page.getByRole("heading", { name: /Page not found/i }),

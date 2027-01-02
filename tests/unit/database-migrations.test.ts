@@ -42,6 +42,7 @@ describe("Stage 8 database migrations & RLS security", () => {
       "0024_audit_outbox_and_retry.sql",
       "0025_fix_rate_limits_cleanup_and_schedule.sql",
       "0026_forensic_sql_rls_and_rpc_fixes.sql",
+      "0027_backend_audit_hardening.sql",
     ]);
   });
 

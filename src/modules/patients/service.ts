@@ -261,3 +261,49 @@ export async function updateClinicPatient(
 
   return updated;
 }
+
+export async function getClinicPatientWithAppointments(
+  clinicId: string,
+  patientId: string,
+) {
+  const ctx = await requireClinicPermission(clinicId, "patients:read");
+  const supabase = await createSupabaseServerClient();
+
+  const { data: patient, error: patientErr } = await supabase
+    .from("patients")
+    .select("*")
+    .eq("id", patientId)
+    .eq("clinic_id", clinicId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (patientErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to load patient.");
+  }
+
+  if (!patient) {
+    throw new AppError("NOT_FOUND", "Patient not found in this clinic.");
+  }
+
+  const { data: appointments, error: apptErr } = await supabase
+    .from("appointments")
+    .select("id, starts_at, status, treatments(name), patient_notes")
+    .eq("patient_id", patientId)
+    .eq("clinic_id", clinicId)
+    .order("starts_at", { ascending: false });
+
+  if (apptErr) {
+    throw new AppError("INTERNAL_ERROR", "Unable to load appointments.");
+  }
+
+  await recordClinicAuditEvent({
+    clinicId,
+    actorUserId: ctx.user.id,
+    action: "patient.viewed",
+    entityType: "patient",
+    entityId: patientId,
+    summary: `Viewed patient record for ${patient.full_name}`,
+  });
+
+  return { patient, appointments: appointments ?? [] };
+}

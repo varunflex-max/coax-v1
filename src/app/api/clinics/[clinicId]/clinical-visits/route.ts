@@ -6,6 +6,7 @@ import {
   listPatientClinicalVisits,
   updateManualClinicalVisit,
 } from "@/modules/clinical-records/service";
+import { requireAuthenticatedUser } from "@/server/auth/session";
 import { toErrorResponse } from "@/server/errors/app-error";
 import { assertSameOrigin } from "@/server/http/request";
 
@@ -14,6 +15,7 @@ export async function GET(
   context: { params: Promise<{ clinicId: string }> },
 ) {
   try {
+    await requireAuthenticatedUser();
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const patientId = uuidSchema.parse(
@@ -37,6 +39,7 @@ export async function POST(
 ) {
   try {
     assertSameOrigin(request);
+    await requireAuthenticatedUser();
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();
@@ -56,6 +59,7 @@ export async function PATCH(
 ) {
   try {
     assertSameOrigin(request);
+    await requireAuthenticatedUser();
     const { clinicId } = await context.params;
     uuidSchema.parse(clinicId);
     const body = await request.json();
