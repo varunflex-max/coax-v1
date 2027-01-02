@@ -50,10 +50,10 @@ export default function WorkflowPage() {
       {/* Minimal Hero Reveal (ICOMAT) */}
       <section className="coax-page-backdrop border-b border-coax-border/70">
         <div className="coax-minimal-hero-in mx-auto max-w-6xl px-4 pt-24 pb-10 text-center sm:px-6 sm:pt-28 sm:pb-12 lg:px-8">
-          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-coax-primary">
+          <p className="text-caption font-semibold uppercase tracking-wider text-coax-primary">
             Visit Workflow
           </p>
-          <h1 className="font-hero-display mx-auto mt-2 max-w-3xl text-[2rem] font-bold leading-[1.08] tracking-[-0.032em] text-[#0b1311] sm:text-[2.95rem]">
+          <h1 className="text-hero text-coax-text">
             <EditorialLine delayMs={100}>
               <span>From first click to</span>
             </EditorialLine>
@@ -61,21 +61,21 @@ export default function WorkflowPage() {
               <span className="text-coax-primary">signed SOAP note.</span>
             </EditorialLine>
           </h1>
-          <p className="coax-layer-panel coax-delay-2 mx-auto mt-3.5 max-w-xl font-sans text-[14px] leading-[1.58] text-coax-muted sm:text-[15px]">
+          <p className="coax-layer-panel coax-delay-2 mx-auto mt-3.5 max-w-xl text-body leading-relaxed text-coax-muted">
             Every handoff between patient, front desk, and dentist stays fast,
             auditable, and strictly role-gated.
           </p>
           <div className="coax-layer-panel coax-delay-3 mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href="/demo"
-              className="inline-flex h-9.5 items-center gap-1.5 rounded-full bg-coax-primary px-4 font-sans text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover"
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-coax-primary px-4 text-caption font-semibold text-white transition-colors hover:bg-coax-primary-hover sm:h-9.5"
             >
               <span>Try live booking flow</span>
               <span aria-hidden="true">→</span>
             </Link>
             <Link
               href="/pricing"
-              className="coax-glass-control inline-flex h-9.5 items-center rounded-full border border-white/85 px-4 font-sans text-xs font-semibold text-[#0b1311] hover:border-coax-border-strong"
+              className="coax-glass-control inline-flex h-11 items-center rounded-full border border-white/85 px-4 text-caption font-semibold text-[#0b1311] hover:border-coax-border-strong sm:h-9.5"
             >
               View USD pricing
             </Link>
@@ -88,10 +88,10 @@ export default function WorkflowPage() {
           <div className="mx-auto max-w-6xl px-4 py-11 sm:px-6 sm:py-14 lg:px-8">
             <ScrollReveal>
               <div className="max-w-xl">
-                <p className="text-xs font-bold uppercase tracking-[0.08em] text-coax-primary">
+                <p className="text-caption font-bold uppercase tracking-wider text-coax-primary">
                   Interactive Walkthrough
                 </p>
-                <h2 className="font-sans mt-1 text-2xl font-medium tracking-[-0.025em] text-coax-text sm:text-[1.85rem]">
+                <h2 className="text-h2 text-coax-text">
                   Four steps, zero paper slips.
                 </h2>
               </div>
@@ -104,7 +104,7 @@ export default function WorkflowPage() {
         <section className="mx-auto max-w-6xl px-4 py-11 sm:px-6 sm:py-14 lg:px-8">
           <ScrollReveal>
             <div className="mb-5">
-              <p className="text-xs font-bold uppercase tracking-[0.08em] text-coax-primary">
+              <p className="text-caption font-bold uppercase tracking-wider text-coax-primary">
                 Handoff Boundaries
               </p>
               <h2 className="font-sans mt-1 text-2xl font-medium tracking-[-0.025em] text-coax-text">
@@ -114,8 +114,8 @@ export default function WorkflowPage() {
           </ScrollReveal>
 
           <div className="coax-glass-panel overflow-x-auto rounded-2xl border">
-            <table className="w-full min-w-[600px] text-left text-xs">
-              <thead className="border-b border-coax-border/70 bg-white/55 text-[11px] font-semibold uppercase tracking-wider text-coax-subtle">
+            <table className="w-full min-w-[600px] text-left text-caption">
+              <thead className="border-b border-coax-border/70 bg-white/55 text-caption font-semibold uppercase tracking-wider text-coax-subtle">
                 <tr>
                   <th className="px-4 py-3">Stage</th>
                   <th className="px-4 py-3">Actor</th>
@@ -130,7 +130,7 @@ export default function WorkflowPage() {
                       {row.stage}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="rounded-full border border-coax-primary/20 bg-coax-primary-tint px-2.5 py-0.5 text-[11px] font-semibold text-coax-primary">
+                      <span className="rounded-full border border-coax-primary/20 bg-coax-primary-tint px-2.5 py-0.5 text-caption font-semibold text-coax-primary">
                         {row.actor}
                       </span>
                     </td>
@@ -147,13 +147,13 @@ export default function WorkflowPage() {
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href="/onboarding/owner"
-              className="inline-flex h-9.5 items-center rounded-full bg-coax-primary px-5 font-sans text-xs font-semibold text-white hover:bg-coax-primary-hover"
+              className="inline-flex h-11 items-center rounded-full bg-coax-primary px-5 text-caption font-semibold text-white hover:bg-coax-primary-hover sm:h-9.5"
             >
               Create clinic account
             </Link>
             <Link
               href="/onboarding/staff"
-              className="coax-glass-control inline-flex h-9.5 items-center rounded-full border border-white/85 px-5 font-sans text-xs font-semibold text-[#0b1311]"
+              className="coax-glass-control inline-flex h-11 items-center rounded-full border border-white/85 px-5 text-caption font-semibold text-[#0b1311] sm:h-9.5"
             >
               Have a staff join code?
             </Link>

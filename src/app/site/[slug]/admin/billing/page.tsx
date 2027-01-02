@@ -10,8 +10,13 @@ import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { StepUpDialog, isStepUpRequiredResponse } from "@/components/auth/StepUpDialog";
 import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheckbox";
 import { Button } from "@/components/ui/Button";
-import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
+
+function formatStatusLabel(status: string): string {
+  return status.replaceAll("_", " ").replace(/^\w/, (c) => c.toUpperCase());
+}
 
 interface LiveSubState {
   plan_type: string;
@@ -49,6 +54,7 @@ export default function AdminBillingPage() {
   const [busy, setBusy] = React.useState(false);
   const [termsAccepted, setTermsAccepted] = React.useState(false);
   const [stepUpOpen, setStepUpOpen] = React.useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = React.useState(false);
 
   function ensureTermsAccepted(): boolean {
     if (!termsAccepted) {
@@ -231,11 +237,13 @@ export default function AdminBillingPage() {
     }
   }
 
-  React.useEffect(() => {
+  const loadBilling = React.useCallback(() => {
     if (!canManageBilling) {
       setLoading(false);
       return;
     }
+    setLoading(true);
+    setError(null);
     fetch("/api/onboarding/owner", { cache: "no-store" })
       .then((res) => res.json().catch(() => null))
       .then((json) => {
@@ -254,6 +262,10 @@ export default function AdminBillingPage() {
       .finally(() => setLoading(false));
   }, [canManageBilling]);
 
+  React.useEffect(() => {
+    loadBilling();
+  }, [loadBilling]);
+
   if (!canManageBilling) {
     return (
       <Alert tone="danger" title="Access Denied">
@@ -265,16 +277,25 @@ export default function AdminBillingPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-coax-text">
+        <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
           Subscription &amp; Billing (USD)
         </h1>
-        <p className="text-sm text-coax-muted">
+        <p className="mt-0.5 text-sm text-coax-muted">
           Choose between the 7-day free trial or a paid subscription sized for
           your clinic count (1–5 clinics).
         </p>
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => loadBilling()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
       {checkoutInfo && <Alert tone="info">{checkoutInfo}</Alert>}
 
       <Card
@@ -282,7 +303,7 @@ export default function AdminBillingPage() {
         actions={
           sub ? (
             <StatusBadge
-              label={`${sub.status} · ${sub.clinic_limit} Clinic${sub.clinic_limit > 1 ? "s" : ""}`}
+              label={`${formatStatusLabel(sub.status)} · ${sub.clinic_limit} Clinic${sub.clinic_limit > 1 ? "s" : ""}`}
               tone={
                 sub.status === "active" || sub.status === "trialing"
                   ? "success"
@@ -293,10 +314,14 @@ export default function AdminBillingPage() {
         }
       >
         {loading ? (
-          <p className="text-sm text-coax-subtle">Loading subscription…</p>
+          <div role="status" aria-live="polite" className="space-y-3">
+            <div className="coax-skeleton h-12 w-full rounded-xl" />
+            <div className="coax-skeleton h-32 w-full rounded-xl" />
+            <span className="sr-only">Loading subscription…</span>
+          </div>
         ) : (
           <>
-            <div className="mb-4 rounded-lg border border-coax-border bg-coax-bg p-3">
+            <div className="mb-4 rounded-xl border border-coax-border bg-coax-bg p-3">
               <LegalAcceptanceCheckbox
                 id="billing-legal-accept"
                 checked={termsAccepted}
@@ -328,9 +353,9 @@ export default function AdminBillingPage() {
                     </p>
                     <Button
                       variant="outline"
-                      className="mt-3"
-                      disabled={busy}
-                      onClick={() => void handleCancelSubscription()}
+                      className="mt-3 border-coax-danger-border text-coax-danger hover:bg-coax-danger-bg hover:border-coax-danger"
+                      loading={busy}
+                      onClick={() => setConfirmCancelOpen(true)}
                     >
                       Cancel at period end
                     </Button>
@@ -343,14 +368,14 @@ export default function AdminBillingPage() {
                 Clinic data export
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-coax-muted">
-                Download a JSON package of this clinic&apos;s patients,
+                Download a JSON package of this clinic’s patients,
                 treatments, appointments and clinical visits. Available while
                 your subscription is active and for 30 days after it ends.
               </p>
               <Button
                 variant="outline"
                 className="mt-3"
-                disabled={busy}
+                loading={busy}
                 onClick={() => void handleExport()}
               >
                 Export clinic data (JSON)
@@ -362,54 +387,101 @@ export default function AdminBillingPage() {
 
       <Card title="Payment History">
         {loading ? (
-          <p className="text-sm text-coax-subtle">Loading payment history…</p>
-        ) : payments.length === 0 ? (
-          <p className="text-sm text-coax-muted">
-            No completed payments recorded yet.
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-coax-border text-xs text-coax-subtle">
-                <tr>
-                  <th className="py-2 pr-4 font-medium">Date</th>
-                  <th className="py-2 pr-4 font-medium">Type</th>
-                  <th className="py-2 pr-4 font-medium">Plan</th>
-                  <th className="py-2 pr-4 font-medium">Amount</th>
-                  <th className="py-2 pr-4 font-medium">Status</th>
-                  <th className="py-2 font-medium">Payment ID</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-coax-border">
-                {payments.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-2 pr-4 text-xs text-coax-muted">
-                      {new Date(p.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="py-2 pr-4 capitalize">{p.kind}</td>
-                    <td className="py-2 pr-4">
-                      {p.plan_type === "six_month" ? "6-month" : "1-month"} ·{" "}
-                      {p.clinic_limit} clinic{p.clinic_limit > 1 ? "s" : ""}
-                    </td>
-                    <td className="py-2 pr-4 tabular-nums">
-                      ${(p.amount_cents / 100).toFixed(2)} {p.currency}
-                    </td>
-                    <td className="py-2 pr-4">
-                      <StatusBadge
-                        label={p.status}
-                        tone={p.status === "paid" ? "success" : "warning"}
-                      />
-                    </td>
-                    <td className="py-2 font-mono text-xs text-coax-subtle">
-                      {p.razorpay_payment_id}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div role="status" aria-live="polite" className="space-y-2">
+            <div className="coax-skeleton h-10 w-full rounded-xl" />
+            <div className="coax-skeleton h-10 w-full rounded-xl" />
+            <span className="sr-only">Loading payment history…</span>
           </div>
+        ) : payments.length === 0 ? (
+          <EmptyState
+            title="No completed payments yet"
+            description="Paid subscription invoices and tier upgrades will appear here once completed."
+          />
+        ) : (
+          <>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-coax-border text-xs uppercase tracking-[0.04em] text-coax-subtle">
+                  <tr>
+                    <th className="py-2 pr-4 font-medium">Date</th>
+                    <th className="py-2 pr-4 font-medium">Type</th>
+                    <th className="py-2 pr-4 font-medium">Plan</th>
+                    <th className="py-2 pr-4 font-medium">Amount</th>
+                    <th className="py-2 pr-4 font-medium">Status</th>
+                    <th className="py-2 font-medium">Payment ID</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-coax-border">
+                  {payments.map((p) => (
+                    <tr key={p.id}>
+                      <td className="whitespace-nowrap py-2 pr-4 text-xs tabular-nums text-coax-muted">
+                        {new Date(p.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4 capitalize">{p.kind}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 tabular-nums">
+                        {p.plan_type === "six_month" ? "6-month" : "1-month"} ·{" "}
+                        {p.clinic_limit} clinic{p.clinic_limit > 1 ? "s" : ""}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4 tabular-nums">
+                        ${(p.amount_cents / 100).toFixed(2)} {p.currency}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-4">
+                        <StatusBadge
+                          label={formatStatusLabel(p.status)}
+                          tone={p.status === "paid" ? "success" : "warning"}
+                        />
+                      </td>
+                      <td className="whitespace-nowrap py-2 font-mono text-xs tabular-nums text-coax-subtle">
+                        {p.razorpay_payment_id}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="divide-y divide-coax-border md:hidden">
+              {payments.map((p) => (
+                <li key={p.id} className="space-y-1.5 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold tabular-nums text-coax-text">
+                        ${(p.amount_cents / 100).toFixed(2)} {p.currency}
+                      </p>
+                      <p className="text-xs tabular-nums text-coax-muted">
+                        {new Date(p.created_at).toLocaleDateString()} ·{" "}
+                        {p.plan_type === "six_month" ? "6-month" : "1-month"} ·{" "}
+                        {p.clinic_limit} clinic{p.clinic_limit > 1 ? "s" : ""}
+                      </p>
+                    </div>
+                    <StatusBadge
+                      label={formatStatusLabel(p.status)}
+                      tone={p.status === "paid" ? "success" : "warning"}
+                    />
+                  </div>
+                  <p className="truncate font-mono text-[11px] tabular-nums text-coax-subtle">
+                    {p.razorpay_payment_id}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        title="Cancel subscription at period end?"
+        description="Your clinic keeps full access through the end of the current billing period with no mid-cycle refund. Data remains retained and exportable for 30 days after expiry."
+        confirmLabel="Cancel subscription"
+        confirmVariant="danger"
+        loading={busy}
+        onCancel={() => setConfirmCancelOpen(false)}
+        onConfirm={() => {
+          setConfirmCancelOpen(false);
+          void handleCancelSubscription();
+        }}
+      />
 
       <StepUpDialog
         open={stepUpOpen}

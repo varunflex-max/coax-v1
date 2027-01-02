@@ -157,7 +157,7 @@ export default function LoginPage() {
             {/* Ultra-minimal Sign In / Forgot Password Form */}
             <div className="flex flex-col justify-center bg-white/72 p-7 sm:p-9">
               <div className="mb-6">
-                <h1 className="font-sans text-2xl font-semibold tracking-[-0.025em] text-coax-text">
+                <h1 className="font-display text-balance text-2xl font-semibold tracking-[-0.02em] text-coax-text">
                   {mfaFactorId
                     ? "Two-factor verification"
                     : mode === "login"
@@ -197,8 +197,9 @@ export default function LoginPage() {
                       value={mfaCode}
                       onChange={(e) => setMfaCode(e.target.value)}
                       placeholder="123456"
+                      className="font-mono tabular-nums tracking-[0.12em]"
                     />
-                    <Button type="submit" className="w-full" disabled={busy}>
+                    <Button type="submit" className="w-full" loading={busy}>
                       {busy ? "Please wait…" : "Verify code"}
                     </Button>
                     <button
@@ -209,7 +210,7 @@ export default function LoginPage() {
                         setMessage(null);
                         setError(null);
                       }}
-                      className="block w-full text-center font-sans text-xs font-medium text-coax-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-md font-sans text-xs font-medium text-coax-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-8"
                     >
                       Back to sign in
                     </button>
@@ -240,7 +241,7 @@ export default function LoginPage() {
                       />
                     )}
 
-                    <Button type="submit" className="w-full" disabled={busy}>
+                    <Button type="submit" className="w-full" loading={busy}>
                       {busy
                         ? "Please wait…"
                         : mode === "login"
@@ -260,7 +261,7 @@ export default function LoginPage() {
                     setError(null);
                     setMessage(null);
                   }}
-                  className="cursor-pointer font-sans text-xs font-medium text-coax-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 cursor-pointer items-center rounded-md px-1 font-sans text-xs font-medium text-coax-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-8"
                 >
                   {mode === "login" ? "Forgot password?" : "Back to sign in"}
                 </button>

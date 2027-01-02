@@ -5,7 +5,7 @@ import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
-import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, Card, EmptyState, Skeleton, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
 import { unwrapRelation } from "@/lib/supabase/relations";
 
@@ -281,7 +281,7 @@ export default function AdminSchedulesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-coax-text">
+        <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
           Schedules &amp; leave
         </h1>
         <p className="mt-0.5 text-sm text-coax-muted">
@@ -290,11 +290,20 @@ export default function AdminSchedulesPage() {
         </p>
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadSchedules()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       {canRequest && (
         <Card title="Submit Leave or Schedule-Change Request">
-          <form onSubmit={handleSubmitRequest} className="grid gap-4 sm:grid-cols-4">
+          <form onSubmit={handleSubmitRequest} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Select
               id="req-type"
               label="Request Type"
@@ -332,8 +341,8 @@ export default function AdminSchedulesPage() {
               onChange={(e) => setReason(e.target.value)}
               placeholder="Conference, PTO…"
             />
-            <div className="sm:col-span-4">
-              <Button type="submit" size="sm" disabled={busy}>
+            <div className="sm:col-span-2 xl:col-span-4">
+              <Button type="submit" size="sm" loading={busy}>
                 {busy ? "Submitting…" : "Submit Request"}
               </Button>
             </div>
@@ -371,7 +380,7 @@ export default function AdminSchedulesPage() {
                     key={entry.dayOfWeek}
                     className="flex flex-wrap items-center gap-3 rounded-lg border border-coax-border p-2.5 text-sm"
                   >
-                    <label className="flex min-h-10 w-28 items-center gap-2">
+                    <label className="flex min-h-11 w-28 items-center gap-2 sm:min-h-10">
                       <input
                         type="checkbox"
                         checked={entry.isActive}
@@ -380,13 +389,13 @@ export default function AdminSchedulesPage() {
                             isActive: e.target.checked,
                           })
                         }
-                        className="h-4 w-4"
+                        className="h-4 w-4 accent-coax-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-1"
                       />
-                      <span className="font-medium text-coax-text">
+                      <span className="text-label font-medium text-coax-text">
                         {DAY_NAMES[entry.dayOfWeek]}
                       </span>
                     </label>
-                    <label className="flex items-center gap-2 text-xs text-coax-muted">
+                    <label className="flex items-center gap-2 text-caption text-coax-muted">
                       From
                       <input
                         type="time"
@@ -398,10 +407,10 @@ export default function AdminSchedulesPage() {
                             startTime: e.target.value,
                           })
                         }
-                        className="h-10 rounded-md border border-coax-border bg-white px-2 text-sm text-coax-text disabled:opacity-50"
+                        className="min-h-11 rounded-xl border border-coax-border-input bg-coax-surface px-2.5 text-label tabular-nums text-coax-text focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/20 disabled:opacity-50 sm:min-h-0 sm:h-9"
                       />
                     </label>
-                    <label className="flex items-center gap-2 text-xs text-coax-muted">
+                    <label className="flex items-center gap-2 text-caption text-coax-muted">
                       To
                       <input
                         type="time"
@@ -413,7 +422,7 @@ export default function AdminSchedulesPage() {
                             endTime: e.target.value,
                           })
                         }
-                        className="h-10 rounded-md border border-coax-border bg-white px-2 text-sm text-coax-text disabled:opacity-50"
+                        className="min-h-11 rounded-xl border border-coax-border-input bg-coax-surface px-2.5 text-label tabular-nums text-coax-text focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/20 disabled:opacity-50 sm:min-h-0 sm:h-9"
                       />
                     </label>
                   </div>
@@ -422,7 +431,7 @@ export default function AdminSchedulesPage() {
               {scheduleNotice && (
                 <Alert tone="success">{scheduleNotice}</Alert>
               )}
-              <Button type="submit" size="sm" disabled={savingSchedule}>
+              <Button type="submit" size="sm" loading={savingSchedule}>
                 {savingSchedule ? "Saving…" : "Save Working Hours"}
               </Button>
             </form>
@@ -432,13 +441,17 @@ export default function AdminSchedulesPage() {
 
       <Card title="Dentist Weekly Schedules">
         {loading ? (
-          <p className="text-sm text-coax-subtle">Loading dentist schedules…</p>
+          <div role="status" aria-live="polite" className="space-y-2.5">
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <span className="sr-only">Loading dentist schedules…</span>
+          </div>
         ) : schedules.length === 0 ? (
           <EmptyState
             title="No weekly schedules configured"
             description={
               canApprove
-                ? "Set a dentist's working hours above so patients can book appointments."
+                ? "Set a dentist’s working hours above so patients can book appointments."
                 : "Ask a clinic owner or manager to configure weekly working hours."
             }
           />
@@ -472,7 +485,11 @@ export default function AdminSchedulesPage() {
 
       <Card title="Leave & Schedule Change Requests">
         {loading ? (
-          <p className="text-sm text-coax-subtle">Loading schedule requests…</p>
+          <div role="status" aria-live="polite" className="space-y-2.5">
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <span className="sr-only">Loading schedule requests…</span>
+          </div>
         ) : requests.length === 0 ? (
           <EmptyState
             title="No schedule requests"

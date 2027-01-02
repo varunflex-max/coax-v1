@@ -69,7 +69,7 @@ function MetricCard({
 
   return (
     <div
-      className={`coax-layer-card coax-glass-card coax-card-interactive rounded-[28px] border p-5 sm:p-6 ${delayClass}`}
+      className={`coax-layer-card coax-glass-card coax-card-interactive rounded-2xl border p-5 sm:p-6 ${delayClass}`}
     >
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-coax-subtle">
@@ -210,7 +210,7 @@ export default function ClinicDashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`${basePath}/appointments`}
-            className="coax-glass-btn inline-flex h-11 items-center justify-center rounded-full bg-coax-primary px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_20px_-10px_rgba(16,43,39,0.42)] hover:bg-coax-primary-hover sm:h-10"
+            className="coax-glass-btn inline-flex h-11 items-center justify-center rounded-full bg-coax-primary px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_20px_-10px_rgba(16,43,39,0.42)] hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:h-10"
           >
             Open queue
           </Link>
@@ -243,7 +243,7 @@ export default function ClinicDashboardPage() {
             </div>
             <Link
               href={`${basePath}/appointments`}
-              className="rounded-full border border-coax-warning/25 bg-coax-surface px-3.5 py-1.5 text-xs font-semibold text-coax-warning transition-colors hover:bg-coax-warning-bg"
+              className="inline-flex min-h-11 items-center rounded-full border border-coax-warning/25 bg-coax-surface px-3.5 py-1.5 text-xs font-semibold text-coax-warning transition-colors hover:bg-coax-warning-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-0"
             >
               Review queue →
             </Link>
@@ -348,7 +348,7 @@ export default function ClinicDashboardPage() {
             </div>
             <Link
               href={`${basePath}/appointments`}
-              className="rounded-full bg-coax-primary-tint px-3 py-1.5 text-xs font-semibold text-coax-primary transition-colors hover:bg-coax-primary-soft/70"
+              className="inline-flex min-h-11 items-center rounded-full bg-coax-primary-tint px-3 py-1.5 text-xs font-semibold text-coax-primary transition-colors hover:bg-coax-primary-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-0"
             >
               All appointments
             </Link>

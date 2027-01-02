@@ -7,7 +7,7 @@ export default function NotFound() {
         <span className="inline-flex rounded-full bg-coax-primary-tint px-3.5 py-1 text-xs font-semibold text-coax-primary tabular-nums">
           404
         </span>
-        <h1 className="font-display mt-5 text-2xl font-medium tracking-[-0.02em] text-coax-text">
+        <h1 className="font-display mt-5 text-2xl font-medium tracking-headline text-coax-text">
           Page not found
         </h1>
         <p className="mt-2.5 text-sm leading-relaxed text-coax-muted">
@@ -15,7 +15,7 @@ export default function NotFound() {
         </p>
         <Link
           href="/"
-          className="coax-glass-btn mt-7 inline-flex h-11 items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover"
+          className="coax-glass-btn mt-7 inline-flex h-11 items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary/70 focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           Back to COAX Home
         </Link>

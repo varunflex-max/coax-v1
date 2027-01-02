@@ -159,10 +159,10 @@ export default function AdminAppointmentsPage() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const loadAppointments = React.useCallback(async () => {
+  const loadAppointments = React.useCallback(async (opts?: { preserveNotice?: boolean }) => {
     setLoading(true);
     setError(null);
-    setNotice(null);
+    if (!opts?.preserveNotice) setNotice(null);
     try {
       const params = new URLSearchParams();
       params.set("limit", String(pagination.limit));
@@ -254,7 +254,7 @@ export default function AdminAppointmentsPage() {
           ? "Appointment cancelled."
           : `Appointment marked ${appointmentStatusLabel(status).toLowerCase()}.`,
       );
-      await loadAppointments();
+      await loadAppointments({ preserveNotice: true });
     } catch {
       setError("Network error while updating the appointment. Try again.");
     } finally {
@@ -282,7 +282,7 @@ export default function AdminAppointmentsPage() {
                 [appt.id]: e.target.value,
               }))
             }
-            className="h-11 rounded-md border border-coax-border-input bg-coax-surface px-2 text-xs text-coax-text focus:outline-none focus:ring-2 focus:ring-coax-primary sm:h-9"
+            className="min-h-11 rounded-xl border border-coax-border-input bg-coax-surface px-2.5 text-base text-coax-text focus:outline-none focus:ring-2 focus:ring-coax-primary sm:min-h-0 sm:h-9 sm:text-xs"
           >
             {dentists.map((d) => {
               const p = unwrapRelation(d.profiles);
@@ -326,6 +326,7 @@ export default function AdminAppointmentsPage() {
           <Button
             size="sm"
             variant="ghost"
+            className="text-coax-danger hover:bg-coax-danger-bg hover:text-coax-danger"
             disabled={disabled}
             onClick={() => setPendingCancel({ id: appt.id, patient })}
           >
@@ -340,15 +341,15 @@ export default function AdminAppointmentsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-coax-text">Appointments</h1>
+          <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">Appointments</h1>
           <p className="mt-0.5 text-sm text-coax-muted">
             {pendingCount > 0
               ? `${pendingCount} request${pendingCount === 1 ? "" : "s"} waiting for approval.`
               : "No requests waiting for approval."}
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="w-52">
+        <div className="flex w-full flex-wrap items-end gap-3 sm:w-auto">
+          <div className="w-full sm:w-52">
             <Select
               id="appt-filter"
               label="Status"
@@ -371,11 +372,11 @@ export default function AdminAppointmentsPage() {
               ]}
             />
           </div>
-          <div className="w-64">
+          <div className="w-full sm:w-64">
             <Input
               id="appt-search"
               label="Search"
-              placeholder="Patient, treatment..."
+              placeholder="Patient, treatment…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full"
@@ -387,7 +388,7 @@ export default function AdminAppointmentsPage() {
       {/* Pagination controls */}
       {pagination.totalPages > 1 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-coax-muted">
+          <p className="text-sm tabular-nums text-coax-muted">
             Showing {((pagination.currentPage - 1) * pagination.limit) + 1}–{Math.min(pagination.currentPage * pagination.limit, pagination.total)} of {pagination.total} appointments
           </p>
           <div className="flex items-center gap-2">
@@ -399,7 +400,7 @@ export default function AdminAppointmentsPage() {
             >
               Previous
             </Button>
-            <span className="text-sm text-coax-text">
+            <span className="text-sm tabular-nums text-coax-text">
               Page {pagination.currentPage} of {pagination.totalPages}
             </span>
             <Button
@@ -415,22 +416,42 @@ export default function AdminAppointmentsPage() {
       )}
 
       {notice && <Alert tone="success">{notice}</Alert>}
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadAppointments()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       {loading ? (
         <div className="space-y-2" role="status" aria-label="Loading appointments">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-16 animate-pulse rounded-lg border border-coax-border bg-coax-surface" />
+            <div key={i} className="coax-skeleton h-16 rounded-xl border border-coax-border" />
           ))}
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           title="No appointments match this view"
-          description="New website bookings appear here as requests. Clear the status filter to see everything."
+          description="New website bookings appear here as requests. Clear the status filter or search to see everything."
           action={
-            statusFilter !== "all" ? (
-              <Button variant="outline" size="sm" onClick={() => setStatusFilter("all")}>
-                Clear filter
+            statusFilter !== "all" || searchQuery.trim() !== "" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStatusFilter("all");
+                  setSearchQuery("");
+                  setDebouncedSearch("");
+                  setPagination((prev) =>
+                    prev.offset === 0 ? prev : { ...prev, offset: 0, currentPage: 1 },
+                  );
+                }}
+              >
+                Clear filters
               </Button>
             ) : undefined
           }
@@ -450,13 +471,13 @@ export default function AdminAppointmentsPage() {
                     })}
                   </span>
                 </h2>
-                <span className="text-xs text-coax-subtle">
+                <span className="text-xs tabular-nums text-coax-subtle">
                   {group.rows.length} appointment
                   {group.rows.length === 1 ? "" : "s"}
                 </span>
               </div>
 
-              <div className="overflow-hidden rounded-lg border border-coax-border bg-coax-surface">
+              <div className="overflow-x-auto rounded-xl border border-coax-border bg-coax-surface">
                 {/* Desktop: a real table so staff can scan a working day. */}
                 <table className="hidden w-full border-collapse text-sm md:table">
                   <thead>
@@ -509,11 +530,11 @@ export default function AdminAppointmentsPage() {
                       <li key={appt.id} className="px-4 py-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-coax-text">
-                              <span className="tabular-nums">
+                            <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-coax-text">
+                              <span className="shrink-0 tabular-nums">
                                 {timeLabel(appt.starts_at)}
                               </span>
-                              <span className="mx-1.5 text-coax-muted">·</span>
+                              <span className="shrink-0 text-coax-muted">·</span>
                               <span className="truncate">{patient}</span>
                             </p>
                             <p className="mt-0.5 text-xs text-coax-muted">
@@ -534,6 +555,35 @@ export default function AdminAppointmentsPage() {
               </div>
             </section>
           ))}
+
+          {pagination.totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <p className="text-sm tabular-nums text-coax-muted">
+                Showing {((pagination.currentPage - 1) * pagination.limit) + 1}–{Math.min(pagination.currentPage * pagination.limit, pagination.total)} of {pagination.total} appointments
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.currentPage === 1}
+                  onClick={() => setPagination((prev) => ({ ...prev, offset: prev.offset - prev.limit, currentPage: prev.currentPage - 1 }))}
+                >
+                  Previous
+                </Button>
+                <span className="text-sm tabular-nums text-coax-text">
+                  Page {pagination.currentPage} of {pagination.totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.currentPage === pagination.totalPages}
+                  onClick={() => setPagination((prev) => ({ ...prev, offset: prev.offset + prev.limit, currentPage: prev.currentPage + 1 }))}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -542,7 +592,7 @@ export default function AdminAppointmentsPage() {
         title="Cancel this appointment?"
         description={
           pendingCancel
-            ? `Cancelling removes ${pendingCancel.patient}'s booked slot. The patient is not notified automatically, so you may need to call them.`
+            ? `Cancelling removes ${pendingCancel.patient}’s booked slot. The patient is not notified automatically, so you may need to call them.`
             : ""
         }
         confirmLabel="Cancel appointment"

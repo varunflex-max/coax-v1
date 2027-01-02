@@ -217,7 +217,7 @@ export function StepUpDialog({
       <div
         ref={panelRef}
         data-state={state}
-        className="coax-glass-modal coax-modal-panel w-full max-w-md rounded-3xl border"
+        className="coax-glass-modal coax-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl border"
       >
         <Card title={title} titleId="step-up-title" description={description}>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -233,6 +233,7 @@ export function StepUpDialog({
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="123456"
+                className="font-mono tabular-nums tracking-[0.12em]"
               />
             ) : (
               <Input

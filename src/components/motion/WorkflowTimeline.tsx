@@ -146,7 +146,7 @@ export function WorkflowTimeline() {
         </div>
         <Link
           href={current.href}
-          className="coax-arrow-nudge coax-glass-btn inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-coax-primary px-4 py-1.5 font-sans text-xs font-medium text-white hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
+          className="coax-arrow-nudge coax-glass-btn inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-coax-primary px-4 py-1.5 font-sans text-xs font-medium text-white hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-8"
         >
           <span>{current.cta}</span>
           <span aria-hidden="true">→</span>

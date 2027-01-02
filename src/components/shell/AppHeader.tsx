@@ -163,7 +163,9 @@ export function AppHeader() {
                 aria-current={isActive ? "page" : undefined}
                 className={`relative z-10 rounded-full px-3 py-1 font-display text-xs font-semibold tracking-[-0.01em] transition-colors duration-200 ${
                   isActive
-                    ? "text-white"
+                    ? pillStyle.visible
+                      ? "text-white"
+                      : "bg-[#123530] text-white"
                     : "text-[#0c1614] hover:bg-white/35 hover:text-coax-primary"
                 }`}
               >

@@ -20,6 +20,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = "Confirm",
   confirmVariant = "danger",
+  loading = false,
   onConfirm,
   onCancel,
 }: {
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   description: string;
   confirmLabel?: string;
   confirmVariant?: "primary" | "danger";
+  loading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -135,7 +137,7 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
         tabIndex={-1}
-        className="coax-glass-modal coax-modal-panel w-full max-w-sm rounded-2xl border p-4 sm:p-5 focus:outline-none"
+        className="coax-glass-modal coax-modal-panel w-full max-w-sm rounded-2xl border p-4 sm:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary/70"
       >
         <h2
           id="confirm-dialog-title"
@@ -147,10 +149,10 @@ export function ConfirmDialog({
           {description}
         </p>
         <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button ref={cancelRef} variant="outline" onClick={onCancel}>
+          <Button ref={cancelRef} variant="outline" disabled={loading} onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant={confirmVariant} onClick={onConfirm}>
+          <Button variant={confirmVariant} loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

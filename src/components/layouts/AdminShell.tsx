@@ -265,7 +265,7 @@ export function AdminShell({
           data-scrolled={scrolled ? "true" : "false"}
           className="coax-layer-chrome coax-glass coax-glass-header coax-admin-header sticky top-0 z-30 border-b"
         >
-          <div className="flex h-13 items-center gap-2.5 px-3 sm:px-4">
+          <div className="flex h-13 items-center gap-2 px-2.5 sm:gap-2.5 sm:px-4">
             <button
               ref={mobileMenuBtnRef}
               type="button"
@@ -306,7 +306,7 @@ export function AdminShell({
               id="clinic-switcher"
               value={clinic.slug}
               onChange={(e) => router.push(`/site/${e.target.value}/admin`)}
-              className="coax-glass-control h-11 min-w-0 flex-1 max-w-[10.5rem] rounded-xl border border-coax-border-input/80 px-2.5 text-sm font-medium text-coax-text focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/20 sm:h-9 sm:flex-none sm:max-w-[13.5rem] sm:px-3"
+              className="coax-glass-control h-11 min-w-0 flex-1 rounded-xl border border-coax-border-input/80 px-2.5 text-base font-medium text-coax-text focus:border-coax-primary focus:outline-none focus:ring-2 focus:ring-coax-primary/20 sm:h-9 sm:flex-none sm:max-w-[13.5rem] sm:px-3 sm:text-sm"
             >
               {userClinics.map((c) => (
                 <option key={c.id} value={c.slug}>
@@ -319,11 +319,11 @@ export function AdminShell({
               <div className="hidden items-center gap-2 rounded-full border border-coax-border bg-coax-bg/80 py-1 pr-3 pl-1 md:flex">
                 <span
                   aria-hidden="true"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-coax-primary-soft text-[11px] font-bold text-coax-primary-deep"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-coax-primary-soft text-caption font-bold text-coax-primary-deep"
                 >
                   {getInitials(userEmail)}
                 </span>
-                <span className="max-w-[11rem] truncate text-xs font-medium text-coax-muted">
+                <span className="max-w-[11rem] truncate text-caption font-medium text-coax-muted">
                   {userEmail}
                 </span>
               </div>
@@ -332,7 +332,7 @@ export function AdminShell({
               </span>
               <Link
                 href={`/site/${clinic.slug}`}
-                className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full border border-transparent px-3 text-xs font-medium text-coax-muted transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
+                className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full border border-transparent px-3 text-caption font-medium text-coax-muted transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
               >
                 <span>View site</span>
                 <svg
@@ -352,7 +352,7 @@ export function AdminShell({
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="coax-glass-btn inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-coax-border-input/80 bg-white/75 px-3.5 py-1.5 text-xs font-medium text-coax-text shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_6px_-2px_rgba(20,28,26,0.06)] hover:bg-white hover:border-coax-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-9"
+                className="coax-glass-btn inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-coax-border-input/80 bg-white/75 px-2.5 py-1.5 text-caption font-medium text-coax-text shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_6px_-2px_rgba(20,28,26,0.06)] hover:bg-white hover:border-coax-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-9 sm:px-3.5"
               >
                 Sign out
               </button>
@@ -384,11 +384,11 @@ export function AdminShell({
           >
             <div className="mb-5 flex items-center justify-between px-2 lg:hidden">
               <div className="min-w-0">
-                <p className="font-display truncate text-sm font-semibold text-[#f4f3ee]">
+                <p className="text-h3 truncate text-[#f4f3ee]">
                   {clinic.name}
                 </p>
-                <p className="truncate text-xs text-[#f4f3ee]/65">{userEmail}</p>
-                <p className="mt-1 inline-flex rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#c8dcd4]">
+                <p className="truncate text-caption text-[#f4f3ee]/65">{userEmail}</p>
+                <p className="mt-1 inline-flex rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-caption font-semibold uppercase tracking-wide text-[#c8dcd4]">
                   {activeRoles.join(", ")}
                 </p>
               </div>
@@ -417,7 +417,7 @@ export function AdminShell({
             <nav aria-label="Clinic admin navigation" className="space-y-4">
               {groupedNav.map((section) => (
                 <div key={section.group}>
-                  <p className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#9cb4ab]/80">
+                  <p className="mb-1.5 px-2.5 text-caption font-semibold uppercase tracking-wider text-[#9cb4ab]/80">
                     {section.group}
                   </p>
                   <ul className="space-y-0.5">
@@ -433,7 +433,7 @@ export function AdminShell({
                             href={href}
                             onClick={() => setMobileOpen(false)}
                             aria-current={isActive ? "page" : undefined}
-                            className={`group relative flex min-h-11 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,box-shadow,transform,border-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0 ${
+                            className={`group relative flex min-h-11 items-center gap-2 rounded-full px-3 py-1.5 text-label font-medium transition-[color,background-color,box-shadow,transform,border-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0 ${
                               isActive
                                 ? "coax-nav-indicator border border-[#9cb4ab]/40 bg-white/12 text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_18px_-10px_rgba(0,0,0,0.35)]"
                                 : "border border-transparent text-[#f4f3ee]/72 hover:translate-x-0.5 hover:bg-white/8 hover:text-[#f4f3ee]"
@@ -459,14 +459,14 @@ export function AdminShell({
               <Link
                 href="/settings/security"
                 onClick={() => setMobileOpen(false)}
-                className="flex min-h-11 items-center rounded-2xl px-3 py-2 text-xs font-medium text-[#f4f3ee]/75 hover:bg-white/8 hover:text-[#f4f3ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
+                className="flex min-h-11 items-center rounded-2xl px-3 py-2 text-caption font-medium text-[#f4f3ee]/75 hover:bg-white/8 hover:text-[#f4f3ee] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
               >
                 Account security
               </Link>
               <Link
                 href={`/site/${clinic.slug}/book`}
                 onClick={() => setMobileOpen(false)}
-                className="coax-arrow-nudge coax-glass-btn flex min-h-11 items-center justify-between rounded-2xl border border-[#9cb4ab]/28 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
+                className="coax-arrow-nudge coax-glass-btn flex min-h-11 items-center justify-between rounded-2xl border border-[#9cb4ab]/28 bg-white/10 px-3.5 py-2.5 text-caption font-semibold text-[#f4f3ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/16 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f4f3ee] focus-visible:ring-offset-2 focus-visible:ring-offset-[#173D38] lg:min-h-0"
               >
                 <span>Public booking link</span>
                 <svg
@@ -494,7 +494,7 @@ export function AdminShell({
                   {canManageBilling ? (
                     <Link
                       href={`${basePath}/billing`}
-                      className="mt-2 inline-block font-semibold text-coax-warning underline underline-offset-2"
+                      className="mt-2 inline-flex min-h-11 items-center font-semibold text-coax-warning underline underline-offset-2 sm:min-h-0"
                     >
                       Review plans and renew
                     </Link>

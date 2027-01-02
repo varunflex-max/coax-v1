@@ -49,6 +49,7 @@ export default function ClinicBookingPage() {
   const [submitting, setSubmitting] = React.useState(false);
   const submittingRef = React.useRef(false);
   const [clinicNotFound, setClinicNotFound] = React.useState(false);
+  const [clinicLoading, setClinicLoading] = React.useState(true);
 
   const initialTreatment = searchParams.get("treatment") ?? "";
 
@@ -69,7 +70,11 @@ export default function ClinicBookingPage() {
   const [bookStep, setBookStep] = React.useState<1 | 2 | 3>(1);
 
   React.useEffect(() => {
-    if (!slug) return;
+    if (!slug) {
+      setClinicLoading(false);
+      return;
+    }
+    setClinicLoading(true);
     setClinicLoadError(null);
     fetch(`/api/site/${encodeURIComponent(slug)}`, { cache: "no-store" })
       .then(async (res) => {
@@ -130,6 +135,9 @@ export default function ClinicBookingPage() {
       })
       .catch(() => {
         setClinicLoadError("Network error while loading clinic booking details. Please refresh and try again.");
+      })
+      .finally(() => {
+        setClinicLoading(false);
       });
   }, [slug]);
 
@@ -211,7 +219,7 @@ export default function ClinicBookingPage() {
 
     if (!liveClinicId) {
       setSubmitError(
-        "Booking is unavailable because this clinic's live data could not be loaded. Please refresh the page and try again.",
+        "Booking is unavailable because this clinic’s live data could not be loaded. Please refresh the page and try again.",
       );
       return;
     }
@@ -303,6 +311,26 @@ export default function ClinicBookingPage() {
     );
   }
 
+  if (clinicLoading) {
+    return (
+      <div className="coax-page-backdrop min-h-screen">
+        <header className="coax-glass sticky top-0 z-30 border-b border-coax-border/80">
+          <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-4 sm:px-6">
+            <Link
+              href={`/site/${slug}`}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-coax-border bg-coax-surface px-3.5 text-xs font-semibold text-coax-primary shadow-2xs transition-colors hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:h-9 sm:min-h-9"
+            >
+              ← Back to {slug}
+            </Link>
+          </div>
+        </header>
+        <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+          <p className="text-center text-sm text-coax-muted">Loading clinic booking details…</p>
+        </main>
+      </div>
+    );
+  }
+
   if (clinicNotFound) {
     return (
       <div className="coax-page-backdrop min-h-screen">
@@ -352,10 +380,11 @@ export default function ClinicBookingPage() {
 
       <main className="animate-coax-fade-up mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p><h1 className="font-display mt-1 text-3xl font-medium tracking-[-0.025em] text-coax-text sm:text-4xl">
+          <p className="text-caption font-semibold uppercase tracking-wider text-coax-primary">{slug}.coax.com</p>
+          <h1 className="text-hero mt-1.5 text-coax-text">
             Book an Appointment
           </h1>
-          <p className="mt-1 text-sm text-coax-muted">
+          <p className="mt-1 text-body text-coax-muted">
             Guest booking is supported — no account required.
           </p>
         </div>
@@ -418,19 +447,34 @@ export default function ClinicBookingPage() {
               ]
             ).map((s) => {
               const active = bookStep === s.num;
+              const completed = bookStep > s.num;
               return (
                 <button
                   key={s.num}
                   type="button"
                   aria-current={active ? "step" : undefined}
                   onClick={() => setBookStep(s.num)}
-                  className={`min-h-10 cursor-pointer rounded-xl px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-caption font-semibold leading-tight transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
                     active
                       ? "bg-coax-primary text-white shadow-xs"
-                      : "text-coax-muted hover:bg-white/75 hover:text-coax-text"
+                      : completed
+                        ? "bg-coax-primary-tint/70 text-coax-primary hover:bg-coax-primary-tint"
+                        : "text-coax-muted hover:bg-white/75 hover:text-coax-text"
                   }`}
                 >
-                  {s.label}
+                  <span
+                    aria-hidden="true"
+                    className={`inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : completed
+                          ? "bg-coax-primary text-white"
+                          : "bg-coax-border/70 text-coax-muted"
+                    }`}
+                  >
+                    {completed ? "✓" : s.num}
+                  </span>
+                  <span className="truncate">{s.label}</span>
                 </button>
               );
             })}
@@ -440,11 +484,11 @@ export default function ClinicBookingPage() {
             {bookStep === 1 && (
               <div className="animate-coax-fade-up space-y-5">
                 <fieldset className="space-y-2">
-                  <legend className="text-[13px] font-semibold text-coax-text">
+                  <legend className="text-label font-semibold text-coax-text">
                     Treatment / Service
                   </legend>
                   {treatments.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-coax-border-strong bg-coax-bg/40 px-4 py-5 text-center text-xs text-coax-muted">
+                    <div className="rounded-xl border border-dashed border-coax-border-strong bg-coax-bg/40 px-4 py-5 text-center text-caption text-coax-muted">
                       No published treatments found for <strong>{slug}</strong> yet. Once the clinic publishes services, they will appear here.
                     </div>
                   ) : (
@@ -473,16 +517,16 @@ export default function ClinicBookingPage() {
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-sm font-semibold text-coax-text">
+                              <span className="text-h3 text-coax-text">
                                 {t.name}
                               </span>
                               {t.displayPriceUsd != null && (
-                                <span className="shrink-0 text-xs font-bold tabular-nums text-coax-primary">
+                                <span className="shrink-0 text-caption font-bold tabular-nums text-coax-primary">
                                   ${t.displayPriceUsd}
                                 </span>
                               )}
                             </div>
-                            <span className="mt-1 text-[11px] text-coax-subtle">
+                            <span className="mt-1 text-caption text-coax-subtle">
                               {t.durationMinutes} min ·{" "}
                               {t.isInstantBookable ? "Instant booking" : "Approval required"}
                             </span>
@@ -492,7 +536,7 @@ export default function ClinicBookingPage() {
                     </div>
                   )}
                   {fieldErrors.treatmentId && (
-                    <p role="alert" className="text-xs font-medium text-coax-danger">
+                    <p role="alert" className="text-caption font-medium text-coax-danger">
                       {fieldErrors.treatmentId}
                     </p>
                   )}
@@ -511,10 +555,10 @@ export default function ClinicBookingPage() {
 
                   {selectedTreatment?.isInstantBookable ? (
                     <fieldset className="space-y-1.5">
-                      <legend className="text-sm font-medium text-coax-text">
+                      <legend className="text-label font-medium text-coax-text">
                         Available Time Slots
                         {liveClinicTimezone ? (
-                          <span className="ml-1.5 text-xs font-normal text-coax-subtle">
+                          <span className="ml-1.5 text-caption font-normal text-coax-subtle">
                             ({liveClinicTimezone})
                           </span>
                         ) : null}
@@ -534,7 +578,10 @@ export default function ClinicBookingPage() {
                             ))}
                           </div>
                         ) : liveSlots.length === 0 ? (
-                          <p className="text-xs text-coax-warning">
+                          <p
+                            role="status"
+                            className="rounded-xl border border-coax-warning-border bg-coax-warning-bg px-3 py-2.5 text-caption font-medium text-coax-warning"
+                          >
                             No open slots on {preferredDate}. Please try another date.
                           </p>
                         ) : (
@@ -553,7 +600,7 @@ export default function ClinicBookingPage() {
                                     setSelectedLiveSlot(slot);
                                     setSlotOrWindow(slot.label);
                                   }}
-                                  className={`h-11 sm:h-10 cursor-pointer rounded-full border text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-[300ms] ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
+                                  className={`h-11 sm:h-10 cursor-pointer rounded-full border text-caption font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary ${
                                     isSelected
                                       ? "border-coax-primary bg-coax-primary text-white shadow-xs"
                                       : "border-coax-border-input bg-coax-surface text-coax-muted hover:border-coax-border-strong hover:bg-coax-bg"
@@ -566,7 +613,7 @@ export default function ClinicBookingPage() {
                           </div>
                         )
                       ) : (
-                        <p className="text-xs text-coax-subtle">
+                        <p className="text-caption text-coax-subtle">
                           Loading available slots...
                         </p>
                       )}
@@ -581,6 +628,7 @@ export default function ClinicBookingPage() {
                       }
                       value={slotOrWindow}
                       onChange={(e) => setSlotOrWindow(e.target.value)}
+                      error={fieldErrors.slotOrWindow}
                       options={[
                         { value: "Morning (08:30–12:00)", label: "Morning (08:30–12:00)" },
                         { value: "Afternoon (12:00–17:00)", label: "Afternoon (12:00–17:00)" },
@@ -589,7 +637,7 @@ export default function ClinicBookingPage() {
                   )}
                 </div>
 
-                {fieldErrors.slotOrWindow && (
+                {selectedTreatment?.isInstantBookable && fieldErrors.slotOrWindow && (
                   <p role="alert" className="text-xs font-medium text-coax-danger">
                     {fieldErrors.slotOrWindow}
                   </p>
@@ -626,20 +674,24 @@ export default function ClinicBookingPage() {
 
             {bookStep === 2 && (
               <div className="animate-coax-fade-up space-y-4">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Input
-                    id="fullName"
-                    label="Full Name"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    error={fieldErrors.fullName}
-                    placeholder="Jane Doe"
-                  />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <Input
+                      id="fullName"
+                      label="Full Name"
+                      autoComplete="name"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      error={fieldErrors.fullName}
+                      placeholder="Jane Doe"
+                    />
+                  </div>
                   <Input
                     id="email"
                     label="Email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -649,6 +701,8 @@ export default function ClinicBookingPage() {
                   <Input
                     id="phone"
                     label="Phone"
+                    type="tel"
+                    autoComplete="tel"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -698,32 +752,29 @@ export default function ClinicBookingPage() {
 
             {bookStep === 3 && (
               <div className="animate-coax-fade-up space-y-4">
-                {submitError && (
-                  <Alert tone="danger">{submitError}</Alert>
-                )}
-                <div className="divide-y divide-coax-border/40 rounded-xl border border-coax-border/60 bg-white/80 text-sm">
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-coax-muted">Service</span>
-                    <span className="font-semibold text-coax-text">
+                <div className="divide-y divide-coax-border/40 rounded-xl border border-coax-border/60 bg-coax-surface/90 text-sm">
+                  <div className="flex items-start justify-between gap-4 px-4 py-3">
+                    <span className="shrink-0 text-coax-muted">Service</span>
+                    <span className="min-w-0 break-words text-right font-semibold text-coax-text">
                       {selectedTreatment?.name ?? "Not selected"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-coax-muted">Date &amp; Time</span>
-                    <span className="font-semibold tabular-nums text-coax-text">
-                      {preferredDate} · {slotOrWindow || (selectedTreatment?.isInstantBookable ? "Select a slot" : "Morning (Preferred)")}
+                  <div className="flex items-start justify-between gap-4 px-4 py-3">
+                    <span className="shrink-0 text-coax-muted">Date &amp; Time</span>
+                    <span className="min-w-0 break-words text-right font-semibold tabular-nums text-coax-text">
+                      {preferredDate} · {slotOrWindow || (selectedTreatment?.isInstantBookable ? "Select a slot" : "Morning (08:30–12:00)")}
                       {liveClinicTimezone ? ` (${liveClinicTimezone})` : ""}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-coax-muted">Patient</span>
-                    <span className="font-semibold text-coax-text">
+                  <div className="flex items-start justify-between gap-4 px-4 py-3">
+                    <span className="shrink-0 text-coax-muted">Patient</span>
+                    <span className="min-w-0 break-words text-right font-semibold text-coax-text">
                       {fullName || "—"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-coax-muted">Contact</span>
-                    <span className="text-coax-text">
+                  <div className="flex items-start justify-between gap-4 px-4 py-3">
+                    <span className="shrink-0 text-coax-muted">Contact</span>
+                    <span className="min-w-0 break-words text-right tabular-nums text-coax-text">
                       {email || "—"} {phone ? `· ${phone}` : ""}
                     </span>
                   </div>
@@ -733,22 +784,54 @@ export default function ClinicBookingPage() {
                   <Alert tone="danger">
                     <p className="font-semibold">Please fix the following:</p>
                     <ul className="mt-1 list-disc list-inside text-sm">
-                      {Object.entries(fieldErrors).map(([key, msg]) => (
-                        <li key={key}>{key}: {msg}</li>
-                      ))}
+                      {Object.entries(fieldErrors).map(([key, msg]) => {
+                        const labelMap: Record<string, string> = {
+                          treatmentId: "Treatment",
+                          preferredDate: "Preferred date",
+                          slotOrWindow: "Time slot",
+                          fullName: "Full name",
+                          email: "Email address",
+                          phone: "Phone number",
+                          notes: "Notes",
+                        };
+                        return (
+                          <li key={key}>
+                            {labelMap[key] ?? key}: {msg}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </Alert>
                 )}
 
-                <div className="flex items-center justify-between gap-3 pt-1">
+                {selectedTreatment?.isInstantBookable && !slotsLoading && !selectedLiveSlot && (
+                  <p
+                    id="instant-slot-unavailable-note"
+                    role="status"
+                    className="rounded-lg border border-coax-warning-border bg-coax-warning-bg px-3.5 py-2.5 text-sm text-coax-warning-text"
+                  >
+                    Instant booking requires an available time slot. Go back to Step 1 and pick a date with open slots before confirming.
+                  </p>
+                )}
+
+                <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:items-center sm:justify-between">
                   <Button type="button" variant="outline" onClick={() => setBookStep(2)}>
                     ← Back
                   </Button>
                   <Button
                     type="submit"
                     size="lg"
+                    className="w-full sm:w-auto"
                     loading={submitting}
-                    disabled={submitting || (selectedTreatment?.isInstantBookable && slotsLoading)}
+                    disabled={
+                      submitting ||
+                      Boolean(selectedTreatment?.isInstantBookable && (slotsLoading || !selectedLiveSlot))
+                    }
+                    aria-describedby={
+                      selectedTreatment?.isInstantBookable && !slotsLoading && !selectedLiveSlot
+                        ? "instant-slot-unavailable-note"
+                        : undefined
+                    }
                   >
                     {selectedTreatment?.isInstantBookable
                       ? "Confirm Instant Appointment"

@@ -68,15 +68,15 @@ export function CookieConsentBanner() {
           &ldquo;Accept all&rdquo; you also allow optional preference and
           aggregate performance storage. Read our{" "}
           <Link
-            href="/legal/cookies"
-            className="font-medium text-coax-primary underline"
+            href="/legal/cookie"
+            className="font-medium text-coax-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 rounded-sm"
           >
             Cookie Notice
           </Link>{" "}
           and{" "}
           <Link
             href="/legal/privacy"
-            className="font-medium text-coax-primary underline"
+            className="font-medium text-coax-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 rounded-sm"
           >
             Privacy Notice
           </Link>
@@ -86,11 +86,16 @@ export function CookieConsentBanner() {
           <Button
             size="sm"
             variant="outline"
+            className="min-h-11 sm:min-h-8"
             onClick={() => saveChoice("essential")}
           >
             Essential only
           </Button>
-          <Button size="sm" onClick={() => saveChoice("all")}>
+          <Button
+            size="sm"
+            className="min-h-11 sm:min-h-8"
+            onClick={() => saveChoice("all")}
+          >
             Accept all
           </Button>
         </div>

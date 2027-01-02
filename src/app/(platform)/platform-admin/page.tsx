@@ -25,7 +25,7 @@ export default async function PlatformAdminPage() {
             console. Signed in as <strong>{user.email}</strong>.
           </Alert>
           <div className="mt-4 text-sm">
-            <Link href="/" className="font-medium text-coax-primary hover:underline">
+            <Link href="/" className="inline-flex min-h-11 items-center font-medium text-coax-primary hover:underline sm:min-h-0">
               ← Back to COAX Home
             </Link>
           </div>

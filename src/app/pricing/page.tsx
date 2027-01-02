@@ -49,7 +49,7 @@ export default function PricingPage() {
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-coax-primary">
             Transparent USD Pricing
           </p>
-          <h1 className="font-hero-display mx-auto mt-2 max-w-3xl text-[2rem] font-bold leading-[1.08] tracking-[-0.032em] text-[#0b1311] sm:text-[2.95rem]">
+          <h1 className="font-display text-balance mx-auto mt-2 max-w-3xl text-[2rem] font-bold leading-[1.08] tracking-[-0.03em] text-[#0b1311] sm:text-[2.95rem]">
             <EditorialLine delayMs={100}>
               <span>Simple flat plans.</span>
             </EditorialLine>
@@ -96,7 +96,7 @@ export default function PricingPage() {
                       Privacy Policy
                     </Link>
                     , and{" "}
-                    <Link href="/legal/cookies" className="font-semibold text-coax-primary underline underline-offset-2">
+                    <Link href="/legal/cookie" className="font-semibold text-coax-primary underline underline-offset-2">
                       Cookie Policy
                     </Link>
                     .

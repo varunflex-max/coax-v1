@@ -167,7 +167,7 @@ export function InteractivePreviewStage() {
           <div className="flex items-center gap-2">
             <CoaxLogo variant="dark" size="sm" className="h-[15px]" />
           </div>
-          <span className="coax-apple-badge max-w-[14rem] truncate rounded-full border border-white/80 bg-white/75 px-3.5 py-0.5 font-mono text-[11px] font-medium text-coax-muted sm:max-w-none">
+          <span className="coax-apple-badge hidden max-w-[14rem] truncate rounded-full border border-white/80 bg-white/75 px-3.5 py-0.5 font-mono text-[11px] font-medium text-coax-muted sm:inline-flex sm:max-w-none">
             app.coax.dental/{clinic.slug}/{activeTab}
           </span>
           <span className="rounded-full bg-coax-success-bg px-2.5 py-0.5 text-[10px] font-semibold text-coax-success">
@@ -264,7 +264,7 @@ export function InteractivePreviewStage() {
                             key={f}
                             type="button"
                             onClick={() => setQueueFilter(f)}
-                            className={`cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                            className={`inline-flex min-h-11 cursor-pointer items-center rounded-full px-3 py-1 text-[10px] font-semibold transition-colors sm:min-h-7 sm:px-2.5 ${
                               queueFilter === f
                                 ? "bg-coax-primary text-white"
                                 : "bg-coax-bg/80 text-coax-muted hover:text-coax-text"
@@ -320,7 +320,7 @@ export function InteractivePreviewStage() {
                           <button
                             type="button"
                             onClick={() => cycleStatus(item.id)}
-                            className="cursor-pointer rounded-full border border-coax-border bg-white px-2.5 py-1 text-[10px] font-semibold text-coax-primary transition-colors hover:bg-coax-primary hover:text-white"
+                            className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-coax-border bg-white px-3 py-1 text-[10px] font-semibold text-coax-primary transition-colors hover:bg-coax-primary hover:text-white sm:min-h-7 sm:px-2.5"
                           >
                             {meta.action}
                           </button>
@@ -408,7 +408,7 @@ export function InteractivePreviewStage() {
                               key={key}
                               type="button"
                               onClick={() => toggleSlot(key)}
-                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold tabular-nums transition-all duration-[350ms] ${
+                              className={`inline-flex min-h-11 cursor-pointer items-center rounded-full border px-3 py-1 text-[11px] font-semibold tabular-nums transition-all duration-[350ms] sm:min-h-7 sm:px-2.5 ${
                                 isBooked
                                   ? "border-coax-primary bg-coax-primary text-white"
                                   : "border-coax-border bg-white text-coax-muted hover:border-coax-primary"
@@ -454,7 +454,7 @@ export function InteractivePreviewStage() {
                       role="switch"
                       aria-checked={instantBooking}
                       onClick={() => setInstantBooking((v) => !v)}
-                      className={`h-6 w-11 cursor-pointer rounded-full p-0.5 transition-colors duration-[360ms] ${
+                      className={`relative h-6 w-11 cursor-pointer rounded-full p-0.5 transition-colors duration-[360ms] after:absolute after:-inset-x-1 after:-inset-y-2.5 after:content-[''] sm:after:content-none ${
                         instantBooking ? "bg-coax-primary" : "bg-coax-border-strong"
                       }`}
                     >
@@ -469,7 +469,7 @@ export function InteractivePreviewStage() {
 
                 <Link
                   href="/demo"
-                  className="coax-glass-btn inline-flex h-10 w-fit items-center gap-2 rounded-full bg-coax-primary px-5 text-xs font-semibold text-white hover:bg-coax-primary-hover"
+                  className="coax-glass-btn inline-flex h-11 w-fit items-center gap-2 rounded-full bg-coax-primary px-5 text-xs font-semibold text-white hover:bg-coax-primary-hover sm:h-10"
                 >
                   Open live clinic site →
                 </Link>

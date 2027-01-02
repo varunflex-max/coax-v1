@@ -26,24 +26,24 @@ export function SiteFooter() {
           <p className="font-display text-[11px] font-bold uppercase tracking-[0.14em] text-[#0b1311]">
             Product
           </p>
-          <ul className="mt-3 space-y-2 text-xs font-medium text-[#24302d] sm:text-[13px]">
+          <ul className="mt-2 space-y-0 text-xs font-medium text-[#24302d] sm:mt-3 sm:space-y-2 sm:text-[13px]">
             <li>
-              <Link href="/features" className="hover:text-coax-primary">
+              <Link href="/features" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Features
               </Link>
             </li>
             <li>
-              <Link href="/workflow" className="hover:text-coax-primary">
+              <Link href="/workflow" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Workflow
               </Link>
             </li>
             <li>
-              <Link href="/pricing" className="hover:text-coax-primary">
+              <Link href="/pricing" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Pricing
               </Link>
             </li>
             <li>
-              <Link href="/demo" className="hover:text-coax-primary">
+              <Link href="/demo" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Example Clinic Site
               </Link>
             </li>
@@ -53,24 +53,24 @@ export function SiteFooter() {
           <p className="font-display text-[11px] font-bold uppercase tracking-[0.14em] text-[#0b1311]">
             Access &amp; Legal
           </p>
-          <ul className="mt-3 space-y-2 text-xs font-medium text-[#24302d] sm:text-[13px]">
+          <ul className="mt-2 space-y-0 text-xs font-medium text-[#24302d] sm:mt-3 sm:space-y-2 sm:text-[13px]">
             <li>
-              <Link href="/onboarding/owner" className="hover:text-coax-primary">
+              <Link href="/onboarding/owner" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Clinic Owner / Manager
               </Link>
             </li>
             <li>
-              <Link href="/onboarding/staff" className="hover:text-coax-primary">
+              <Link href="/onboarding/staff" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Staff Join
               </Link>
             </li>
             <li>
-              <Link href="/legal/terms" className="hover:text-coax-primary">
+              <Link href="/legal/terms" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Terms of Service
               </Link>
             </li>
             <li>
-              <Link href="/legal/privacy" className="hover:text-coax-primary">
+              <Link href="/legal/privacy" className="inline-flex min-h-11 items-center hover:text-coax-primary sm:min-h-0">
                 Privacy Policy
               </Link>
             </li>
@@ -81,7 +81,7 @@ export function SiteFooter() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 lg:px-8">
           <p className="font-display text-xs font-bold tracking-[0.14em] text-[#0b1311]">
             BY{" "}
-            <span className="font-editorial text-sm font-normal italic tracking-normal text-coax-primary">
+            <span className="font-display text-sm font-semibold tracking-normal text-coax-primary">
               –
             </span>{" "}
             VARUN VERMA

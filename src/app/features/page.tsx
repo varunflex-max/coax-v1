@@ -46,7 +46,7 @@ export default function FeaturesPage() {
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-coax-primary">
             Platform Features
           </p>
-          <h1 className="font-hero-display mx-auto mt-2 max-w-3xl text-[2rem] font-bold leading-[1.08] tracking-[-0.032em] text-[#0b1311] sm:text-[2.95rem]">
+          <h1 className="font-display text-balance mx-auto mt-2 max-w-3xl text-[2rem] font-bold leading-[1.08] tracking-[-0.03em] text-[#0b1311] sm:text-[2.95rem]">
             <EditorialLine delayMs={80}>
               <span>Every clinic tool,</span>
             </EditorialLine>
@@ -63,14 +63,14 @@ export default function FeaturesPage() {
           <div className="coax-layer-panel coax-delay-3 mt-5 flex flex-wrap items-center justify-center gap-2.5">
             <Link
               href="/onboarding/owner"
-              className="inline-flex h-9.5 items-center gap-1.5 rounded-full bg-coax-primary px-4 font-sans text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover"
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-coax-primary px-4 font-sans text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover sm:h-9.5"
             >
               <span>Start 7-day free trial</span>
               <span aria-hidden="true">→</span>
             </Link>
             <Link
               href="/workflow"
-              className="coax-glass-control inline-flex h-9.5 items-center rounded-full border border-white/85 px-4 font-sans text-xs font-semibold text-[#0b1311] hover:border-coax-border-strong"
+              className="coax-glass-control inline-flex h-11 items-center rounded-full border border-white/85 px-4 font-sans text-xs font-semibold text-[#0b1311] hover:border-coax-border-strong sm:h-9.5"
             >
               See how a visit flows
             </Link>
@@ -118,7 +118,7 @@ export default function FeaturesPage() {
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-coax-primary">
                     {item.title}
                   </p>
-                  <p className="font-hero-display mt-1.5 text-xl font-bold tracking-[-0.02em] text-[#0b1311]">
+                  <p className="font-display mt-1.5 text-xl font-bold tracking-[-0.02em] text-[#0b1311]">
                     {item.metric}
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-coax-muted">

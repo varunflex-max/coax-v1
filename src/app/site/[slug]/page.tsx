@@ -19,6 +19,34 @@ function getInitials(name: string): string {
     .join("");
 }
 
+/**
+ * Ensures tenant-configured `--clinic-primary` meets WCAG 2.2 AA (>= 4.5:1)
+ * contrast against white text and light surfaces; falls back to COAX deep teal.
+ */
+function resolveAccessibleClinicPrimary(hex?: string | null): string {
+  const FALLBACK = "#173d38";
+  if (!hex || !/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hex.trim())) {
+    return FALLBACK;
+  }
+  const clean = hex.trim().slice(1);
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) =>
+    c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  const luminance =
+    0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  const contrastAgainstWhite = 1.05 / (luminance + 0.05);
+  return contrastAgainstWhite >= 4.5 ? `#${full}` : FALLBACK;
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -43,7 +71,20 @@ export async function generateMetadata({
         liveData.config?.about_text ??
         `Book an appointment at ${liveData.clinic.name}.`,
     };
-  } catch {
+  } catch (err) {
+    // Call notFound() for NOT_FOUND errors so Next.js returns 404 with not-found.tsx
+    const isNotFoundAppError =
+      err instanceof AppError ||
+      (err &&
+        typeof err === "object" &&
+        "name" in err &&
+        err.name === "AppError" &&
+        "code" in err &&
+        "status" in err &&
+        (err as Record<string, unknown>).code === "NOT_FOUND");
+    if (isNotFoundAppError) {
+      notFound();
+    }
     return { title: "Clinic not found" };
   }
 }
@@ -219,7 +260,7 @@ export default async function PublicClinicSitePage({
 
   const themeStyle = {
     fontFamily: websiteConfig.fontFamily,
-    "--clinic-primary": websiteConfig.primaryColor,
+    "--clinic-primary": resolveAccessibleClinicPrimary(websiteConfig.primaryColor),
   } as React.CSSProperties;
 
   const hoursEntries = Object.entries(websiteConfig.openingHours);
@@ -231,7 +272,7 @@ export default async function PublicClinicSitePage({
         <div className="coax-glass coax-pill-nav mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-full border border-coax-border/90 px-3 pl-4 sm:h-15 sm:px-4 sm:pl-5">
           <Link
             href={`/site/${slug}`}
-            className="inline-flex min-w-0 items-center gap-2.5 font-bold tracking-tight text-coax-text"
+            className="inline-flex min-w-0 items-center gap-2.5 rounded-full font-bold tracking-tight text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
           >
             <span
               aria-hidden="true"
@@ -249,37 +290,37 @@ export default async function PublicClinicSitePage({
           >
             <a
               href="#about"
-              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text md:inline-flex"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary md:inline-flex"
             >
               About
             </a>
             <a
               href="#treatments"
-              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:inline-flex"
             >
               Treatments
             </a>
             <a
               href="#dentists"
-              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text md:inline-flex"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary md:inline-flex"
             >
               Dentists
             </a>
             <a
               href="#contact"
-              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text sm:inline-flex"
+              className="hidden rounded-full px-3 py-1.5 transition-colors hover:bg-coax-bg hover:text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:inline-flex"
             >
               Contact
             </a>
             <Link
               href={`/site/${slug}/patient`}
-              className="inline-flex min-h-11 items-center rounded-full px-3 text-coax-text transition-colors hover:bg-coax-bg sm:min-h-9"
+              className="inline-flex min-h-11 items-center rounded-full px-3 text-coax-text transition-colors hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-9"
             >
               Patient Portal
             </Link>
             <Link
               href={`/site/${slug}/book`}
-              className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-white shadow-xs transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] md:inline-flex"
+              className="coax-arrow-nudge hidden h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-white shadow-xs transition-[opacity,transform] duration-150 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 md:inline-flex"
               style={{ backgroundColor: "var(--clinic-primary)" }}
             >
               <span>Book now</span>
@@ -303,7 +344,7 @@ export default async function PublicClinicSitePage({
           <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
             <div className="animate-coax-fade-up max-w-3xl">
               <p
-                className="inline-flex items-center gap-2 rounded-full border border-coax-border bg-coax-surface px-3 py-1 text-xs font-semibold uppercase tracking-wider shadow-2xs"
+                className="inline-flex items-center gap-2 rounded-full border border-coax-border bg-coax-surface px-3 py-1 text-caption font-semibold uppercase tracking-wider shadow-2xs"
                 style={{ color: "var(--clinic-primary)" }}
               >
                 <span
@@ -313,10 +354,10 @@ export default async function PublicClinicSitePage({
                 />
                 {slug}.coax.com
               </p>
-              <h1 className="font-display mt-4 text-3xl font-semibold tracking-[-0.025em] text-coax-text sm:text-[3.4rem] sm:leading-[1.06]">
+              <h1 className="text-hero mt-3 text-coax-text">
                 {websiteConfig.heroTitle}
               </h1>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-coax-muted sm:text-lg">
+              <p className="mt-4 max-w-2xl text-body leading-relaxed text-coax-muted">
                 {websiteConfig.heroSubtitle}
               </p>
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -372,40 +413,40 @@ export default async function PublicClinicSitePage({
 
         <div className="mx-auto max-w-6xl space-y-14 px-4 pt-12 sm:px-6 sm:pt-16">
           {/* About */}
-          <section id="about">
+          <section id="about" className="scroll-mt-24">
             <div className="coax-glass-panel rounded-[28px] border p-7 sm:p-9">
               <p
-                className="text-xs font-semibold uppercase tracking-wider"
+                className="text-caption font-semibold uppercase tracking-wider"
                 style={{ color: "var(--clinic-primary)" }}
               >
                 About our practice
               </p>
-              <h2 className="font-display mt-1.5 text-2xl font-medium tracking-[-0.02em] text-coax-text sm:text-3xl">
+              <h2 className="text-h2 mt-1.5 text-coax-text">
                 {clinic.name}
               </h2>
-              <p className="mt-3 max-w-3xl text-sm leading-relaxed text-coax-muted sm:text-base">
+              <p className="mt-3 max-w-3xl text-body leading-relaxed text-coax-muted">
                 {websiteConfig.aboutText}
               </p>
             </div>
           </section>
 
           {/* Treatments */}
-          <section id="treatments" className="space-y-6">
+          <section id="treatments" className="scroll-mt-24 space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p
-                  className="text-xs font-semibold uppercase tracking-wider"
+                  className="text-caption font-semibold uppercase tracking-wider"
                   style={{ color: "var(--clinic-primary)" }}
                 >
                   Services
                 </p>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight text-coax-text">
+                <h2 className="text-h2 mt-1.5 text-coax-text">
                   Treatments &amp; Services
                 </h2>
               </div>
               <Link
                 href={`/site/${slug}/book`}
-                className="text-sm font-semibold hover:underline underline-offset-4"
+                className="inline-flex min-h-11 items-center text-label font-semibold underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary rounded-md sm:min-h-0"
                 style={{ color: "var(--clinic-primary)" }}
               >
                 View booking calendar →
@@ -425,19 +466,19 @@ export default async function PublicClinicSitePage({
                     className="coax-glass-card coax-card-interactive flex flex-col rounded-[28px] border p-6 sm:p-7"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <h3 className="text-base font-semibold text-coax-text">
+                      <h3 className="text-h3 text-coax-text">
                         {treatment.name}
                       </h3>
                       {treatment.displayPriceUsd != null && (
-                        <span className="shrink-0 text-base font-bold tabular-nums text-coax-text">
+                        <span className="shrink-0 text-h3 font-bold tabular-nums text-coax-text">
                           ${treatment.displayPriceUsd}
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs font-medium text-coax-subtle">
+                    <p className="mt-1 text-caption font-medium tabular-nums text-coax-subtle">
                       {treatment.durationMinutes} min appointment
                     </p>
-                    <p className="mt-3 flex-1 text-sm leading-relaxed text-coax-muted">
+                    <p className="mt-3 flex-1 text-pretty text-body leading-relaxed text-coax-muted">
                       {treatment.description}
                     </p>
                     <div className="mt-5 flex items-center justify-between gap-3 border-t border-coax-border pt-4">
@@ -451,7 +492,7 @@ export default async function PublicClinicSitePage({
                       />
                       <Link
                         href={`/site/${slug}/book?treatment=${treatment.id}`}
-                        className="text-xs font-semibold hover:underline underline-offset-2 whitespace-nowrap"
+                        className="inline-flex min-h-11 items-center whitespace-nowrap text-caption font-semibold underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary rounded-md sm:min-h-0"
                         style={{ color: "var(--clinic-primary)" }}
                       >
                         {treatment.isInstantBookable ? "Book Now →" : "Request →"}
@@ -464,15 +505,15 @@ export default async function PublicClinicSitePage({
           </section>
 
           {/* Dentists */}
-          <section id="dentists" className="space-y-6">
+          <section id="dentists" className="scroll-mt-24 space-y-6">
             <div>
               <p
-                className="text-xs font-semibold uppercase tracking-wider"
+                className="text-caption font-semibold uppercase tracking-wider"
                 style={{ color: "var(--clinic-primary)" }}
               >
                 Clinical team
               </p>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-coax-text">
+              <h2 className="text-h2 mt-1.5 text-coax-text">
                 Meet Our Dentists
               </h2>
             </div>
@@ -497,16 +538,16 @@ export default async function PublicClinicSitePage({
                       {getInitials(dentist.fullName) || "DR"}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-semibold text-coax-text">
+                      <h3 className="text-h3 text-coax-text">
                         {dentist.fullName}
                       </h3>
                       <p
-                        className="text-xs font-semibold"
+                        className="text-caption font-semibold"
                         style={{ color: "var(--clinic-primary)" }}
                       >
                         {dentist.displayTitle}
                       </p>
-                      <p className="mt-2 text-sm leading-relaxed text-coax-muted">
+                      <p className="mt-2 text-pretty text-body leading-relaxed text-coax-muted">
                         {dentist.bio}
                       </p>
                     </div>
@@ -517,26 +558,26 @@ export default async function PublicClinicSitePage({
           </section>
 
           {/* Contact */}
-          <section id="contact">
+          <section id="contact" className="scroll-mt-24">
             <div className="coax-glass-panel rounded-[28px] border p-7 sm:p-9">
               <p
-                className="text-xs font-semibold uppercase tracking-wider"
+                className="text-caption font-semibold uppercase tracking-wider"
                 style={{ color: "var(--clinic-primary)" }}
               >
                 Visit us
               </p>
-              <h2 className="font-display mt-1 text-2xl font-medium tracking-[-0.02em] text-coax-text sm:text-3xl">
+              <h2 className="text-h2 mt-1.5 text-coax-text">
                 Contact &amp; Opening Hours
               </h2>
               <div className="mt-6 grid gap-8 sm:grid-cols-2">
-                <div className="space-y-4 text-sm">
+                <div className="space-y-4">
                   <div>
-                    <p className="font-semibold text-coax-text">Clinic Address</p>
-                    <p className="mt-1 text-coax-muted">{clinic.address}</p>
+                    <p className="text-body font-semibold text-coax-text">Clinic Address</p>
+                    <p className="mt-1 text-body text-coax-muted">{clinic.address}</p>
                   </div>
                   <div>
-                    <p className="font-semibold text-coax-text">Phone &amp; Email</p>
-                    <p className="mt-1 text-coax-muted">
+                    <p className="text-body font-semibold text-coax-text">Phone &amp; Email</p>
+                    <p className="mt-1 text-body text-coax-muted">
                       {clinic.phone}
                       {clinic.phone && clinic.email ? " · " : ""}
                       {clinic.email}
@@ -544,23 +585,23 @@ export default async function PublicClinicSitePage({
                   </div>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-coax-text">
+                  <p className="text-body font-semibold text-coax-text">
                     Opening Hours
                   </p>
                   {hoursEntries.length > 0 ? (
-                    <dl className="mt-2 divide-y divide-coax-border text-sm">
+                    <dl className="mt-2 divide-y divide-coax-border">
                       {hoursEntries.map(([day, hours]) => (
                         <div
                           key={day}
                           className="flex items-center justify-between gap-4 py-2"
                         >
-                          <dt className="font-medium text-coax-text">{day}</dt>
-                          <dd className="tabular-nums text-coax-muted">{hours}</dd>
+                          <dt className="text-body font-medium text-coax-text">{day}</dt>
+                          <dd className="text-body tabular-nums text-coax-muted">{hours}</dd>
                         </div>
                       ))}
                     </dl>
                   ) : (
-                    <p className="mt-2 text-sm text-coax-muted">
+                    <p className="mt-2 text-body text-coax-muted">
                       Please call the clinic for current hours.
                     </p>
                   )}
@@ -575,10 +616,10 @@ export default async function PublicClinicSitePage({
       </main>
 
       {/* Mobile sticky booking CTA */}
-      <div className="coax-glass fixed inset-x-0 bottom-0 z-30 border-t border-coax-border p-3 md:hidden">
+      <div className="coax-glass fixed inset-x-0 bottom-0 z-30 border-t border-coax-border p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
         <Link
           href={`/site/${slug}/book`}
-          className="flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-white shadow-sm transition-transform duration-150 active:scale-[0.97]"
+          className="flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold text-white shadow-sm transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 motion-reduce:active:scale-100"
           style={{ backgroundColor: "var(--clinic-primary)" }}
         >
           Book Appointment

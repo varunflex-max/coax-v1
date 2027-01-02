@@ -164,7 +164,7 @@ export function AmbientTealWash({
  */
 export function AnimatedNumber({
   value,
-  durationMs = 2100,
+  durationMs = 450,
   prefix = "",
   suffix = "",
   className = "",
@@ -252,7 +252,7 @@ export function MotionProgressBar({
       className={`h-2 w-full overflow-hidden rounded-full bg-coax-surface-muted ${className}`}
     >
       <div
-        className={`h-full w-full origin-left rounded-full transition-transform duration-[2600ms] ease-[cubic-bezier(0.14,0.94,0.22,1)] motion-reduce:transition-none ${colorClass}`}
+        className={`h-full w-full origin-left rounded-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${colorClass}`}
         style={{ transform: `scaleX(${clamped / 100})` }}
       />
     </div>

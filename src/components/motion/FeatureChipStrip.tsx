@@ -102,7 +102,7 @@ export function FeatureChipStrip() {
           </div>
           <Link
             href={active.href}
-            className="coax-arrow-nudge coax-glass-btn inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-coax-primary px-3.5 py-1.5 font-sans text-xs font-medium text-white hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-7"
+            className="coax-arrow-nudge coax-glass-btn inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-coax-primary px-4 py-1.5 font-sans text-xs font-medium text-white hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-7 sm:px-3.5"
           >
             <span>{active.cta}</span>
             <span aria-hidden="true">→</span>

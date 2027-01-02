@@ -4,7 +4,7 @@ import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/FormControls";
-import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, Card, EmptyState, Skeleton, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
 
 interface TreatmentRow {
@@ -51,7 +51,7 @@ export default function AdminWebsitePage() {
   const [heroSubtitle, setHeroSubtitle] = React.useState("");
   const [aboutText, setAboutText] = React.useState("");
   const [primaryColor, setPrimaryColor] = React.useState("#0F766E");
-  const [fontFamily, setFontFamily] = React.useState("Inter");
+  const [fontFamily, setFontFamily] = React.useState("Manrope");
   const [openingHoursDisplay, setOpeningHoursDisplay] = React.useState("");
   const [treatments, setTreatments] = React.useState<TreatmentRow[]>([]);
   const [newTrName, setNewTrName] = React.useState("");
@@ -84,7 +84,7 @@ export default function AdminWebsitePage() {
         setHeroSubtitle(cfg.hero_subtitle ?? "");
         setAboutText(cfg.about_text ?? "");
         setPrimaryColor(cfg.primary_color ?? "#0F766E");
-        setFontFamily(cfg.font_family ?? "Inter");
+        setFontFamily(cfg.font_family ?? "Manrope");
         const oh = cfg.opening_hours;
         if (typeof oh === "object" && oh !== null && !Array.isArray(oh)) {
           setOpeningHoursDisplay(openingHoursToString(oh as Record<string, string>));
@@ -209,7 +209,7 @@ export default function AdminWebsitePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-coax-text">
+          <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
             Website &amp; treatments
           </h1>
           <p className="mt-0.5 text-sm text-coax-muted">
@@ -227,11 +227,27 @@ export default function AdminWebsitePage() {
         </a>
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadWebsite()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
       {savedMsg && <Alert tone="success">{savedMsg}</Alert>}
 
       {loading ? (
-        <p className="text-sm text-coax-subtle">Loading website settings…</p>
+        <div role="status" aria-live="polite" className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-96 w-full rounded-2xl" />
+          <div className="space-y-4">
+            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-48 w-full rounded-2xl" />
+          </div>
+          <span className="sr-only">Loading website settings…</span>
+        </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <Card title="Public Website Content & Branding">
@@ -276,7 +292,7 @@ export default function AdminWebsitePage() {
                 onChange={(e) => setOpeningHoursDisplay(e.target.value)}
                 placeholder="Mon–Fri 8:30 AM – 5:30 PM"
               />
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" loading={busy}>
                 {busy ? "Publishing…" : "Publish Website Changes"}
               </Button>
             </form>
@@ -293,7 +309,7 @@ export default function AdminWebsitePage() {
                   onChange={(e) => setNewTrName(e.target.value)}
                   placeholder="Routine Cleaning"
                 />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Input
                     id="new-tr-duration"
                     label="Duration (minutes)"
@@ -318,7 +334,7 @@ export default function AdminWebsitePage() {
                     Instant bookable
                   </label>
                 </div>
-                <Button type="submit" size="sm" disabled={busy}>
+                <Button type="submit" size="sm" loading={busy}>
                   Add Treatment
                 </Button>
               </form>
@@ -337,8 +353,8 @@ export default function AdminWebsitePage() {
                       key={t.id}
                       className="flex flex-wrap items-center justify-between gap-2 py-3"
                     >
-                      <div>
-                        <p className="text-sm font-semibold text-coax-text">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-sm font-semibold text-coax-text">
                           {t.name}
                         </p>
                         <p className="text-xs text-coax-subtle">
@@ -348,7 +364,7 @@ export default function AdminWebsitePage() {
                             : ""}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge
                           label={t.is_instant_bookable ? "Instant" : "Approval"}
                           tone={t.is_instant_bookable ? "info" : "warning"}

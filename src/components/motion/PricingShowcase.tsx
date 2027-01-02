@@ -107,7 +107,7 @@ export function PricingShowcase() {
   return (
     <div>
       {/* Interactive Clinic Count Selector (1–5) */}
-      <div className="mx-auto mt-6 flex w-fit flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/75 bg-white/60 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_18px_-10px_rgba(12,34,30,0.16)]">
+      <div className="mx-auto mt-6 flex w-fit flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-white/75 bg-white/60 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_6px_18px_-10px_rgba(12,34,30,0.16)] sm:rounded-full">
         <span className="px-2.5 font-sans text-xs font-medium text-coax-muted">
           Clinics:
         </span>
@@ -222,7 +222,11 @@ export function PricingShowcase() {
                   <Link
                     href={plan.href}
                     onClick={(e) => e.stopPropagation()}
-                    className="coax-arrow-nudge inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full border border-[#3c5951] bg-[#4a6b62] font-sans text-xs font-semibold text-[#f8f7f3] transition-colors duration-200 hover:bg-[#3f5d55] sm:h-9.5"
+                    className={`coax-arrow-nudge inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-full border font-sans text-xs font-semibold transition-colors duration-200 sm:h-9.5 ${
+                      isMonthly
+                        ? "border-white/90 bg-white text-[#0b1311] hover:bg-[#f3ede0]"
+                        : "border-[#3c5951] bg-[#4a6b62] text-[#f8f7f3] hover:bg-[#3f5d55]"
+                    }`}
                   >
                     <span>{plan.ctaLabel}</span>
                     <span aria-hidden="true">→</span>

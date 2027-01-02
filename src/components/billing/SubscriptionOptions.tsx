@@ -127,7 +127,7 @@ export function SubscriptionOptions({
                   type="button"
                   disabled={!canAct || !termsAccepted || busy}
                   onClick={() => void onClearPendingUpgrade()}
-                  className="font-medium text-coax-primary underline hover:no-underline disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center rounded-md px-1 font-medium text-coax-primary underline hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary disabled:opacity-50 sm:min-h-0"
                 >
                   Cancel pending upgrade
                 </button>

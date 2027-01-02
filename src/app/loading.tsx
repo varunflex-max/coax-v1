@@ -9,7 +9,7 @@ export default function Loading() {
     >
       <CoaxLogo variant="dark" size="md" priority className="animate-coax-fade-in" />
       <div className="h-[2px] w-28 overflow-hidden rounded-full bg-coax-border">
-        <div className="h-full w-full origin-left animate-pulse rounded-full bg-coax-primary" />
+        <div className="h-full w-full origin-left animate-pulse rounded-full bg-coax-primary motion-reduce:animate-none" />
       </div>
       <span className="sr-only">Loading COAX…</span>
     </div>

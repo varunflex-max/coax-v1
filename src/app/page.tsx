@@ -30,7 +30,7 @@ export default function HomePage() {
               <section className="mx-auto grid max-w-[1400px] items-stretch gap-8 px-4 pt-20 pb-12 sm:px-6 sm:pt-24 sm:pb-16 lg:grid-cols-[minmax(0,1.04fr)_minmax(0,0.96fr)] lg:gap-10 lg:px-8 xl:gap-14">
                 <div className="coax-hero-parallax-copy mx-auto flex w-full flex-col items-center justify-center rounded-none py-2 text-center sm:py-4 lg:order-2 lg:mx-0 lg:items-end lg:justify-between lg:pt-20 lg:pb-1 lg:text-right xl:pt-24">
                   <div className="max-w-[29rem] lg:ml-auto lg:rounded-2xl lg:bg-gradient-to-l lg:from-[#f6f1e8]/76 lg:via-[#f6f1e8]/50 lg:to-transparent lg:px-5 lg:py-4">
-                    <h1 className="font-sora w-full text-[2rem] font-extrabold leading-[1.03] tracking-[-0.04em] text-[#0b1311] sm:text-[2.5rem] lg:text-[2.35rem] xl:text-[2.7rem]">
+                    <h1 className="font-display text-balance w-full text-[2rem] font-bold leading-[1.04] tracking-[-0.03em] text-[#0b1311] sm:text-[2.5rem] lg:text-[2.35rem] xl:text-[2.7rem]">
                       <EditorialLine delayMs={150}>
                         <span>Your clinic.</span>
                       </EditorialLine>
@@ -78,7 +78,7 @@ export default function HomePage() {
                       </Link>
                     </div>
 
-                    <div className="coax-layer-panel coax-delay-5 mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-sans text-xs font-medium text-[#1b2924]">
+                    <div className="coax-layer-panel coax-delay-5 mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 font-sans text-xs font-medium text-[#1b2924] lg:justify-end">
                       <span className="inline-flex items-center gap-1.5">
                         <svg
                           aria-hidden="true"
@@ -111,7 +111,7 @@ export default function HomePage() {
                       </span>
                       <Link
                         href="/onboarding/staff"
-                        className="font-semibold text-coax-primary underline decoration-coax-primary/40 underline-offset-4 transition-colors duration-[600ms] hover:decoration-coax-primary"
+                        className="inline-flex min-h-11 items-center font-semibold text-coax-primary underline decoration-coax-primary/40 underline-offset-4 transition-colors duration-[600ms] hover:decoration-coax-primary sm:min-h-0"
                       >
                         Have a staff join code?
                       </Link>
@@ -199,7 +199,7 @@ export default function HomePage() {
               </div>
               <Link
                 href="/demo"
-                className="coax-arrow-nudge coax-apple-badge coax-glass-btn inline-flex items-center gap-1.5 rounded-full border border-white/75 bg-white/45 px-3.5 py-1.5 font-display text-xs font-semibold text-coax-primary hover:bg-white/70"
+                className="coax-arrow-nudge coax-apple-badge coax-glass-btn inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/75 bg-white/45 px-3.5 py-1.5 font-display text-xs font-semibold text-coax-primary hover:bg-white/70 sm:min-h-8"
               >
                 <span>Try the booking flow</span>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -275,7 +275,7 @@ export default function HomePage() {
                     Privacy Policy
                   </Link>
                   , and{" "}
-                  <Link href="/legal/cookies" className="font-semibold text-coax-primary underline underline-offset-2">
+                  <Link href="/legal/cookie" className="font-semibold text-coax-primary underline underline-offset-2">
                     Cookie Policy
                   </Link>
                   .
@@ -307,7 +307,7 @@ export default function HomePage() {
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                   <Link
                     href="/onboarding/owner"
-                    className="coax-arrow-nudge coax-glass-btn coax-glass-btn-primary inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 font-display text-[13px] font-bold text-[#0b1311] shadow-[inset_0_1px_0_rgba(255,255,255,0.98),0_14px_28px_-10px_rgba(0,0,0,0.4)] hover:bg-[#f3ede0]"
+                    className="coax-arrow-nudge coax-glass-btn coax-glass-btn-primary inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 font-display text-[13px] font-bold text-[#0b1311] shadow-[inset_0_1px_0_rgba(255,255,255,0.98),0_14px_28px_-10px_rgba(0,0,0,0.4)] hover:bg-[#f3ede0] sm:h-10"
                   >
                     <span>Create your clinic account</span>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
@@ -316,7 +316,7 @@ export default function HomePage() {
                   </Link>
                   <Link
                     href="/demo"
-                    className="coax-apple-badge coax-glass-btn coax-smooth-pop inline-flex h-10 items-center rounded-full border border-white/35 bg-white/10 px-5 font-display text-[13px] font-semibold text-white hover:bg-white/20"
+                    className="coax-apple-badge coax-glass-btn coax-smooth-pop inline-flex h-11 items-center rounded-full border border-white/35 bg-white/10 px-5 font-display text-[13px] font-semibold text-white hover:bg-white/20 sm:h-10"
                   >
                     Explore example site
                   </Link>

@@ -307,11 +307,27 @@ export default function PatientDetailPage() {
   }
 
   if (loading) {
-    return <p className="text-sm text-coax-subtle">Loading patient record…</p>;
+    return (
+      <div role="status" aria-live="polite" className="space-y-4">
+        <div className="coax-skeleton h-8 w-48 rounded-xl" />
+        <div className="coax-skeleton h-16 w-full rounded-2xl" />
+        <div className="coax-skeleton h-64 w-full rounded-2xl" />
+        <span className="sr-only">Loading patient record…</span>
+      </div>
+    );
   }
 
   if (loadError || !patient) {
-    return <Alert tone="danger">{loadError ?? "Patient not found."}</Alert>;
+    return (
+      <Alert tone="danger">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>{loadError ?? "Patient not found."}</span>
+          <Button size="sm" variant="outline" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </div>
+      </Alert>
+    );
   }
 
   return (
@@ -319,19 +335,19 @@ export default function PatientDetailPage() {
       <div>
         <Link
           href={`/site/${clinic.slug}/admin/patients`}
-          className="text-xs font-medium text-coax-primary hover:underline"
+          className="inline-flex min-h-11 items-center rounded-md text-caption font-medium text-coax-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-0"
         >
           ← Back to Patients
         </Link>
-        <h1 className="mt-1 text-xl font-semibold text-coax-text">
+        <h1 className="text-h1 text-coax-text">
           {patient.full_name}
         </h1>
-        <p className="text-sm text-coax-muted">
-          Born {formatDate(patient.date_of_birth)}
-          <span className="mx-1.5 text-coax-muted">·</span>
-          {patient.phone}
-          <span className="mx-1.5 text-coax-muted">·</span>
-          {patient.email ?? "No email"}
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-label tabular-nums text-coax-muted">
+          <span>Born {formatDate(patient.date_of_birth)}</span>
+          <span aria-hidden="true" className="text-coax-subtle">·</span>
+          <span>{patient.phone}</span>
+          <span aria-hidden="true" className="text-coax-subtle">·</span>
+          <span className="min-w-0 break-all">{patient.email ?? "No email"}</span>
         </p>
       </div>
 
@@ -346,7 +362,7 @@ export default function PatientDetailPage() {
       <div
         role="group"
         aria-label="Patient record sections"
-        className="inline-flex flex-wrap gap-1.5 rounded-full border border-coax-border bg-coax-surface p-1 shadow-2xs"
+        className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-coax-border bg-coax-surface p-1 shadow-2xs sm:rounded-full"
       >
         <Button
           size="sm"
@@ -442,7 +458,7 @@ export default function PatientDetailPage() {
                 }
               />
               <div className="flex gap-2">
-                <Button type="submit" size="sm" disabled={savingProfile}>
+                <Button type="submit" size="sm" loading={savingProfile}>
                   {savingProfile ? "Saving…" : "Save Changes"}
                 </Button>
                 <Button
@@ -457,36 +473,38 @@ export default function PatientDetailPage() {
             </form>
           ) : (
             <>
-              <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs font-medium text-coax-subtle">Address</dt>
-                  <dd className="text-coax-text">
+              <dl className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <dt className="text-caption font-medium text-coax-subtle">Address</dt>
+                  <dd className="mt-0.5 break-words text-body text-coax-text">
                     {patient.address ?? "Not provided"}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-xs font-medium text-coax-subtle">
+                <div className="min-w-0">
+                  <dt className="text-caption font-medium text-coax-subtle">
                     Emergency Contact
                   </dt>
-                  <dd className="text-coax-text">
+                  <dd className="mt-0.5 break-words text-body text-coax-text">
                     {patient.emergency_contact ?? "Not provided"}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-xs font-medium text-coax-subtle">
-                    Medical Conditions
-                  </dt>
-                  <dd className="text-coax-text">
-                    {patient.medical_conditions ?? "None recorded"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium text-coax-subtle">
-                    Allergies
-                  </dt>
-                  <dd className="text-coax-text">
-                    {patient.allergies ?? "None recorded"}
-                  </dd>
+                <div className="grid gap-4 border-t border-coax-border pt-4 sm:col-span-2 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <dt className="text-caption font-medium text-coax-subtle">
+                      Medical Conditions
+                    </dt>
+                    <dd className="mt-0.5 break-words text-body text-coax-text">
+                      {patient.medical_conditions ?? "None recorded"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-caption font-medium text-coax-subtle">
+                      Allergies
+                    </dt>
+                    <dd className="mt-0.5 break-words text-body text-coax-text">
+                      {patient.allergies ?? "None recorded"}
+                    </dd>
+                  </div>
                 </div>
               </dl>
               {canWritePatients && (
@@ -515,13 +533,13 @@ export default function PatientDetailPage() {
                 return (
                   <div
                     key={appt.id}
-                    className="flex items-center justify-between py-2.5 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    <div>
-                      <p className="font-medium text-coax-text">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-body font-medium text-coax-text">
                         {treatment?.name ?? "Treatment"}
                       </p>
-                      <p className="text-xs text-coax-subtle">
+                      <p className="text-caption text-coax-subtle tabular-nums">
                         {new Date(appt.starts_at).toLocaleString()}
                       </p>
                     </div>
@@ -544,14 +562,16 @@ export default function PatientDetailPage() {
 
           {canWriteClinical && (
             <Card title="Record SOAP Clinical Visit">
-              <form onSubmit={handleAddVisit} className="space-y-3">
-                <Input
-                  id="treatments-performed"
-                  label="Treatments Performed (comma-separated)"
-                  value={treatmentsInput}
-                  onChange={(e) => setTreatmentsInput(e.target.value)}
-                  placeholder="Routine Cleaning, Oral Exam"
-                />
+              <form onSubmit={handleAddVisit} className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Input
+                    id="treatments-performed"
+                    label="Treatments Performed (comma-separated)"
+                    value={treatmentsInput}
+                    onChange={(e) => setTreatmentsInput(e.target.value)}
+                    placeholder="Routine Cleaning, Oral Exam"
+                  />
+                </div>
                 <Textarea
                   id="soap-subjective"
                   label="Subjective (S)"
@@ -580,9 +600,11 @@ export default function PatientDetailPage() {
                   value={soapPlan}
                   onChange={(e) => setSoapPlan(e.target.value)}
                 />
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Saving…" : "Save SOAP Visit"}
-                </Button>
+                <div className="pt-1 sm:col-span-2">
+                  <Button type="submit" loading={saving}>
+                    {saving ? "Saving…" : "Save SOAP Visit"}
+                  </Button>
+                </div>
               </form>
             </Card>
           )}
@@ -598,13 +620,17 @@ export default function PatientDetailPage() {
                 {visits.map((visit) => (
                   <div
                     key={visit.id}
-                    className="rounded-lg border border-coax-border p-4 text-sm"
+                    className="rounded-xl border border-coax-border bg-coax-surface p-4"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-coax-subtle">
-                        {new Date(visit.visit_at).toLocaleString()} ·{" "}
-                        {(visit.treatments_performed ?? []).join(", ") || "Visit"}
-                      </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-coax-border pb-2.5">
+                      <div className="min-w-0">
+                        <p className="break-words text-label font-semibold text-coax-text">
+                          {(visit.treatments_performed ?? []).join(", ") || "Visit"}
+                        </p>
+                        <p className="text-caption tabular-nums text-coax-muted">
+                          {new Date(visit.visit_at).toLocaleString()}
+                        </p>
+                      </div>
                       {canEditClinicalVisits && editingVisitId !== visit.id && (
                         <Button
                           size="sm"
@@ -618,19 +644,21 @@ export default function PatientDetailPage() {
                     {editingVisitId === visit.id ? (
                       <form
                         onSubmit={(e) => void handleUpdateVisit(e, visit.id)}
-                        className="mt-3 space-y-3"
+                        className="mt-3 grid gap-4 sm:grid-cols-2"
                       >
-                        <Input
-                          id={`edit-treatments-${visit.id}`}
-                          label="Treatments Performed (comma-separated)"
-                          value={editVisitForm.treatmentsInput}
-                          onChange={(e) =>
-                            setEditVisitForm((p) => ({
-                              ...p,
-                              treatmentsInput: e.target.value,
-                            }))
-                          }
-                        />
+                        <div className="sm:col-span-2">
+                          <Input
+                            id={`edit-treatments-${visit.id}`}
+                            label="Treatments Performed (comma-separated)"
+                            value={editVisitForm.treatmentsInput}
+                            onChange={(e) =>
+                              setEditVisitForm((p) => ({
+                                ...p,
+                                treatmentsInput: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
                         <Textarea
                           id={`edit-soap-s-${visit.id}`}
                           label="Subjective (S)"
@@ -679,8 +707,8 @@ export default function PatientDetailPage() {
                             }))
                           }
                         />
-                        <div className="flex gap-2">
-                          <Button type="submit" size="sm" disabled={savingEditVisit}>
+                        <div className="flex flex-wrap gap-2 pt-1 sm:col-span-2">
+                          <Button type="submit" size="sm" loading={savingEditVisit}>
                             {savingEditVisit ? "Saving…" : "Save Changes"}
                           </Button>
                           <Button
@@ -695,19 +723,39 @@ export default function PatientDetailPage() {
                         </div>
                       </form>
                     ) : (
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <p>
-                          <strong>S:</strong> {visit.soap_subjective}
-                        </p>
-                        <p>
-                          <strong>O:</strong> {visit.soap_objective}
-                        </p>
-                        <p>
-                          <strong>A:</strong> {visit.soap_assessment}
-                        </p>
-                        <p>
-                          <strong>P:</strong> {visit.soap_plan}
-                        </p>
+                      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                        <div className="rounded-lg bg-coax-bg/60 p-3">
+                          <p className="text-caption font-semibold uppercase tracking-wide text-coax-subtle">
+                            Subjective (S)
+                          </p>
+                          <p className="mt-1 break-words text-label leading-relaxed text-coax-text">
+                            {visit.soap_subjective}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-coax-bg/60 p-3">
+                          <p className="text-caption font-semibold uppercase tracking-wide text-coax-subtle">
+                            Objective (O)
+                          </p>
+                          <p className="mt-1 break-words text-label leading-relaxed text-coax-text">
+                            {visit.soap_objective}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-coax-bg/60 p-3">
+                          <p className="text-caption font-semibold uppercase tracking-wide text-coax-subtle">
+                            Assessment (A)
+                          </p>
+                          <p className="mt-1 break-words text-label leading-relaxed text-coax-text">
+                            {visit.soap_assessment}
+                          </p>
+                        </div>
+                        <div className="rounded-lg bg-coax-bg/60 p-3">
+                          <p className="text-caption font-semibold uppercase tracking-wide text-coax-subtle">
+                            Plan (P)
+                          </p>
+                          <p className="mt-1 break-words text-label leading-relaxed text-coax-text">
+                            {visit.soap_plan}
+                          </p>
+                        </div>
                       </div>
                     )}
                   </div>

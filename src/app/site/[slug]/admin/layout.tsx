@@ -34,11 +34,11 @@ export default async function ClinicAdminLayout({
             <div className="mt-5 flex flex-wrap gap-4 text-sm">
               <Link
                 href="/onboarding/staff"
-                className="font-semibold text-coax-primary hover:underline"
+                className="inline-flex min-h-11 items-center font-semibold text-coax-primary hover:underline sm:min-h-0"
               >
                 Join Clinic with Staff Code →
               </Link>
-              <Link href="/" className="text-coax-muted hover:underline">
+              <Link href="/" className="inline-flex min-h-11 items-center text-coax-muted hover:underline sm:min-h-0">
                 Back to COAX Home
               </Link>
             </div>
@@ -61,7 +61,7 @@ export default async function ClinicAdminLayout({
             <div className="mt-5 flex gap-3 text-sm">
               <Link
                 href="/onboarding/owner"
-                className="font-semibold text-coax-primary hover:underline"
+                className="inline-flex min-h-11 items-center font-semibold text-coax-primary hover:underline sm:min-h-0"
               >
                 Manage Subscription →
               </Link>

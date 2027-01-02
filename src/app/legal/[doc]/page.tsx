@@ -30,7 +30,7 @@ export async function generateMetadata({
 const LEGAL_NAV = [
   { key: "terms", href: "/legal/terms", label: "Terms of Service" },
   { key: "privacy", href: "/legal/privacy", label: "Privacy Notice" },
-  { key: "cookies", href: "/legal/cookies", label: "Cookie Notice" },
+  { key: "cookie", href: "/legal/cookie", label: "Cookie Notice" },
 ] as const;
 
 export default async function LegalDocumentPage({
@@ -56,7 +56,7 @@ export default async function LegalDocumentPage({
                 key={item.key}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex h-9 items-center rounded-full border px-3.5 text-xs font-medium transition-colors ${
+                className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-caption font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-9 ${
                   active
                     ? "border-coax-primary bg-coax-primary-tint text-coax-primary"
                     : "border-coax-border bg-coax-surface text-coax-muted hover:text-coax-text"
@@ -69,13 +69,13 @@ export default async function LegalDocumentPage({
         </nav>
 
         <div className="animate-coax-fade-up">
-          <p className="text-xs font-semibold uppercase tracking-wider text-coax-primary">
+          <p className="text-xs font-semibold uppercase tracking-[0.06em] tabular-nums text-coax-primary">
             Legal · Version {document.version} · Effective {document.effectiveDate}
           </p>
-          <h1 className="font-display mt-2 text-3xl font-medium tracking-[-0.025em] text-coax-text sm:text-4xl">
+          <h1 className="text-hero text-coax-text">
             {document.title}
           </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-coax-muted sm:text-base">
+          <p className="mt-2.5 max-w-prose text-pretty text-body leading-relaxed text-coax-muted">
             {document.summary}
           </p>
         </div>
@@ -86,17 +86,17 @@ export default async function LegalDocumentPage({
               key={section.heading}
               className="border-b border-coax-border pb-6 last:border-b-0 last:pb-0"
             >
-              <h2 className="text-base font-semibold tracking-tight text-coax-text">
+              <h2 className="text-body font-semibold tracking-tight text-coax-text">
                 {section.heading}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-coax-muted">
+              <p className="mt-2 max-w-prose text-pretty text-body leading-relaxed text-coax-muted">
                 {section.body}
               </p>
             </section>
           ))}
         </article>
 
-        <p className="mt-6 text-xs leading-relaxed text-coax-subtle">
+        <p className="mt-6 text-caption leading-relaxed text-coax-subtle">
           Current published version: {CURRENT_LEGAL_VERSION}. If these documents
           change materially, a new version will be published and, where
           required, existing account holders will be asked to accept it.

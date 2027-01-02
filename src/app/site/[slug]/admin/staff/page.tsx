@@ -9,7 +9,7 @@ import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input, Select } from "@/components/ui/FormControls";
-import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, Card, EmptyState, Skeleton, StatusBadge } from "@/components/ui/Primitives";
 import { CLINIC_ROLES, hasClinicPermission } from "@/lib/auth/roles";
 import { unwrapRelation } from "@/lib/supabase/relations";
 
@@ -159,7 +159,7 @@ export default function AdminStaffPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-coax-text">
+        <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
           Staff &amp; access codes
         </h1>
         <p className="mt-0.5 text-sm text-coax-muted">
@@ -168,19 +168,28 @@ export default function AdminStaffPage() {
         </p>
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadStaff()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       {newPlaintextCode && (
         <Alert tone="success" title="Registration Code Generated">
           Share this single-use code with your staff member (shown once):{" "}
-          <code className="rounded bg-coax-surface px-2 py-0.5 font-bold text-coax-primary">
+          <code className="break-all select-all rounded bg-coax-surface px-2 py-0.5 font-bold text-coax-primary">
             {newPlaintextCode}
           </code>
         </Alert>
       )}
 
       <Card title="Generate Role-Bound Registration Code">
-        <form onSubmit={handleGenerateCode} className="grid gap-4 sm:grid-cols-3">
+        <form onSubmit={handleGenerateCode} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Select
             id="invite-role"
             label="Bound Role"
@@ -199,8 +208,8 @@ export default function AdminStaffPage() {
             onChange={(e) => setInvitedEmail(e.target.value)}
             placeholder="staff@clinic.com"
           />
-          <div className="flex items-end">
-            <Button type="submit" className="w-full" disabled={busy}>
+          <div className="flex items-end sm:col-span-2 lg:col-span-1">
+            <Button type="submit" className="w-full" loading={busy}>
               {busy ? "Generating…" : "Generate 7-Day Code"}
             </Button>
           </div>
@@ -210,7 +219,11 @@ export default function AdminStaffPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Active Clinic Staff">
           {loading ? (
-            <p className="text-sm text-coax-subtle">Loading staff…</p>
+            <div role="status" aria-live="polite" className="space-y-2.5">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <span className="sr-only">Loading staff…</span>
+            </div>
           ) : staff.length === 0 ? (
             <EmptyState
               title="No staff members"
@@ -223,15 +236,15 @@ export default function AdminStaffPage() {
                 return (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between py-3"
+                    className="flex flex-wrap items-center justify-between gap-2 py-3"
                   >
-                    <div>
-                      <p className="text-sm font-semibold text-coax-text">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-coax-text">
                         {profile?.full_name || profile?.email || "Staff Member"}
                       </p>
-                      <p className="text-xs text-coax-subtle">{profile?.email}</p>
+                      <p className="truncate text-xs text-coax-subtle">{profile?.email}</p>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap gap-1.5">
                       {member.roles.map((r) => (
                         <StatusBadge
                           key={r}
@@ -249,7 +262,11 @@ export default function AdminStaffPage() {
 
         <Card title="Registration Codes">
           {loading ? (
-            <p className="text-sm text-coax-subtle">Loading codes…</p>
+            <div role="status" aria-live="polite" className="space-y-2.5">
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+              <span className="sr-only">Loading codes…</span>
+            </div>
           ) : codes.length === 0 ? (
             <EmptyState
               title="No registration codes"
@@ -301,6 +318,7 @@ export default function AdminStaffPage() {
                         <Button
                           size="sm"
                           variant="ghost"
+                          className="text-coax-danger hover:bg-coax-danger-bg hover:text-coax-danger"
                           disabled={busy}
                           onClick={() => setPendingRevoke(code)}
                         >

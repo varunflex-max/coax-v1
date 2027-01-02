@@ -23,7 +23,7 @@ export default function GlobalError({
         <span className="inline-flex rounded-full bg-coax-danger-bg px-3.5 py-1 text-xs font-semibold text-coax-danger">
           Error
         </span>
-        <h2 className="font-display mt-5 text-2xl font-medium tracking-[-0.02em] text-coax-text">
+        <h2 className="font-display mt-5 text-2xl font-medium tracking-headline text-coax-text">
           Something went wrong
         </h2>
         <p className="mt-2.5 text-sm leading-relaxed text-coax-muted">
@@ -32,7 +32,7 @@ export default function GlobalError({
         <button
           type="button"
           onClick={() => reset()}
-          className="coax-glass-btn mt-7 inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover"
+          className="coax-glass-btn mt-7 inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-coax-primary px-7 text-sm font-semibold text-white shadow-sm hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary/70 focus-visible:ring-offset-2 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           Try again
         </button>

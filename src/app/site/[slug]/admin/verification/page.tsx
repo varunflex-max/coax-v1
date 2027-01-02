@@ -4,7 +4,7 @@ import * as React from "react";
 import { useClinicAdminContext } from "@/components/layouts/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/FormControls";
-import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, Card, Skeleton, StatusBadge } from "@/components/ui/Primitives";
 import { hasClinicPermission } from "@/lib/auth/roles";
 
 interface VerificationState {
@@ -116,20 +116,33 @@ export default function ClinicVerificationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-coax-text">
+        <h1 className="font-display text-balance text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
           Organisation verification
         </h1>
         <p className="mt-0.5 text-sm text-coax-muted">
-          Submit your clinic&apos;s legal business details for review by the
+          Submit your clinic’s legal business details for review by the
           COAX Platform Administration team. Clinics cannot self-approve.
         </p>
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
       {success && <Alert tone="success">{success}</Alert>}
 
       {loading ? (
-        <p className="text-sm text-coax-subtle">Loading verification status…</p>
+        <div role="status" aria-live="polite" className="space-y-4">
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <span className="sr-only">Loading verification status…</span>
+        </div>
       ) : (
         <>
           <Card
@@ -195,7 +208,7 @@ export default function ClinicVerificationPage() {
                 placeholder="Describe the documents you can provide if requested."
               />
               {editable && (
-                <Button type="submit" disabled={busy}>
+                <Button type="submit" loading={busy}>
                   {busy ? "Submitting…" : "Submit for verification"}
                 </Button>
               )}

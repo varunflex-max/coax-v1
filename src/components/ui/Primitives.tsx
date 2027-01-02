@@ -29,13 +29,13 @@ export function Card({
             {title && (
               <h2
                 id={titleId}
-                className="font-display text-[15px] font-semibold tracking-[-0.015em] text-coax-text"
+                className="text-h3 text-coax-text"
               >
                 {title}
               </h2>
             )}
             {description && (
-              <p className="mt-0.5 text-xs leading-relaxed text-coax-muted">
+              <p className="mt-0.5 text-caption leading-relaxed text-coax-muted">
                 {description}
               </p>
             )}
@@ -67,15 +67,15 @@ export function PageHeader({
     >
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-coax-primary">
+          <p className="text-caption font-semibold uppercase tracking-wide text-coax-primary">
             {eyebrow}
           </p>
         )}
-        <h1 className="font-display mt-0.5 text-xl font-semibold tracking-[-0.02em] text-coax-text sm:text-2xl">
+        <h1 className="text-h1 text-coax-text">
           {title}
         </h1>
         {description && (
-          <p className="mt-0.5 max-w-2xl text-xs text-coax-muted sm:text-[13px]">{description}</p>
+          <p className="mt-0.5 max-w-2xl text-caption text-coax-muted">{description}</p>
         )}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
@@ -116,7 +116,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] transition-[color,background-color,border-color,box-shadow] duration-[400ms] ${TONE_CLASSES[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption font-medium whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,0.6)] transition-[color,background-color,border-color,box-shadow] duration-200 ease-out ${TONE_CLASSES[tone]}`}
     >
       <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
       {label}
@@ -170,7 +170,7 @@ export function Alert({
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={`animate-coax-fade-in flex items-start gap-2.5 rounded-xl border p-3 text-[13px] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] ${styles}`}
+      className={`animate-coax-fade-in flex items-start gap-2.5 rounded-xl border p-3 text-label shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] ${styles}`}
     >
       <svg
         aria-hidden="true"
@@ -223,8 +223,8 @@ export function EmptyState({
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       </div>
-      <p className="text-[13px] font-semibold text-coax-text">{title}</p>
-      <p className="mt-1 max-w-md text-xs leading-relaxed text-coax-muted">
+      <p className="text-label font-semibold text-coax-text">{title}</p>
+      <p className="mt-1 max-w-md text-caption leading-relaxed text-coax-muted">
         {description}
       </p>
       {action && <div className="mt-3.5">{action}</div>}

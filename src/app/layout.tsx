@@ -1,11 +1,5 @@
 import type { Metadata } from "next";
-import {
-  Bricolage_Grotesque,
-  DM_Sans,
-  Instrument_Serif,
-  Manrope,
-  Sora,
-} from "next/font/google";
+import { Bricolage_Grotesque, Manrope } from "next/font/google";
 import { AmbientBackdrop } from "@/components/shell/AmbientBackdrop";
 import { WebVitalsReporter } from "@/components/shell/WebVitalsReporter";
 import { CookieConsentBanner } from "@/components/legal/CookieConsentBanner";
@@ -18,33 +12,11 @@ const manrope = Manrope({
   weight: ["400", "500", "600", "700"],
 });
 
-const dmSans = DM_Sans({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-hero-display",
-  weight: ["500", "600", "700"],
-});
-
 const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-display",
   weight: ["500", "600", "700"],
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-serif",
-  weight: ["400"],
-  style: ["normal", "italic"],
-});
-
-const sora = Sora({
-  subsets: ["latin"],
-  display: "swap",
-  variable: "--font-sora",
-  weight: ["800"],
 });
 
 // CSP nonces are issued per request by src/middleware.ts. Next.js can only
@@ -64,10 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${manrope.variable} ${dmSans.variable} ${bricolage.variable} ${instrumentSerif.variable} ${sora.variable}`}
-    >
+    <html lang="en" className={`${manrope.variable} ${bricolage.variable}`}>
       <body
         suppressHydrationWarning
         className={`${manrope.className} relative min-h-screen bg-coax-bg text-coax-text antialiased`}

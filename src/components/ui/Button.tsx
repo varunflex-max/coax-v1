@@ -21,7 +21,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   secondary:
     "bg-coax-secondary text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_6px_16px_-8px_rgba(20,28,26,0.35)] hover:bg-coax-secondary-hover hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_12px_24px_-10px_rgba(20,28,26,0.42)] border border-transparent",
   outline:
-    "coax-glass-control text-coax-text border border-white/80 hover:border-coax-border-strong",
+    "coax-glass-control text-coax-text border border-coax-border-input hover:border-coax-border-strong",
   ghost:
     "bg-transparent text-coax-muted hover:bg-white/65 hover:text-coax-text border border-transparent",
   danger:
@@ -30,9 +30,10 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
   // Compact SaaS density on desktop while maintaining 44px touch targets on mobile.
-  sm: "min-h-11 sm:min-h-0 sm:h-7.5 px-2.5 text-xs",
-  md: "min-h-11 sm:min-h-0 sm:h-8.5 px-3 text-[13px]",
-  lg: "min-h-11 sm:min-h-0 sm:h-9.5 px-4 text-[13px]",
+  // Mobile: min-h-11 (44px). Desktop: use token-based heights.
+  sm: "min-h-11 sm:min-h-0 sm:h-7.5 px-2.5 text-caption",
+  md: "min-h-11 sm:min-h-0 sm:h-8.5 px-3 text-label",
+  lg: "min-h-11 sm:min-h-0 sm:h-9.5 px-4 text-label",
 };
 
 export function Button({
@@ -69,6 +70,7 @@ export function Button({
       {isSuccess && (
         <svg
           aria-hidden="true"
+          data-no-nudge="true"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

@@ -47,6 +47,7 @@ export default function AdminPatientsPage() {
   const loadPatients = React.useCallback(
     async (q = "", signal?: AbortSignal, offset = 0) => {
       setError(null);
+      setLoading(true);
       try {
         const params = new URLSearchParams();
         if (q.trim()) params.set("q", q.trim());
@@ -132,13 +133,13 @@ export default function AdminPatientsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-coax-text">Patients</h1>
-          <p className="mt-0.5 text-sm text-coax-muted">
+          <h1 className="text-h1 text-coax-text">Patients</h1>
+          <p className="mt-0.5 text-sm tabular-nums text-coax-muted">
             {loading
               ? "Loading records…"
               : `${pagination?.total ?? patients.length} record${(pagination?.total ?? patients.length) === 1 ? "" : "s"}${
                   search.trim() ? " matching your search" : ""
-                }${pagination?.hasMore ? " (scroll to load more)" : ""}.`}
+                }${pagination?.hasMore ? " — load more below" : ""}.`}
           </p>
         </div>
         {canWrite && (
@@ -148,7 +149,16 @@ export default function AdminPatientsPage() {
         )}
       </div>
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button size="sm" variant="outline" onClick={() => void loadPatients(search, undefined, 0)}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      )}
 
       {showCreate && canWrite && (
         <Card title="New patient record">
@@ -163,6 +173,8 @@ export default function AdminPatientsPage() {
             <Input
               id="new-pat-phone"
               label="Phone"
+              type="tel"
+              autoComplete="tel"
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -174,27 +186,27 @@ export default function AdminPatientsPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <Input
-              id="new-pat-allergies"
-              label="Allergies (optional)"
-              value={allergies}
-              onChange={(e) => setAllergies(e.target.value)}
-            />
-            <div className="sm:col-span-2">
+            <div className="grid gap-4 border-t border-coax-border pt-4 sm:col-span-2 sm:grid-cols-2">
+              <Input
+                id="new-pat-allergies"
+                label="Allergies (optional)"
+                value={allergies}
+                onChange={(e) => setAllergies(e.target.value)}
+              />
               <Input
                 id="new-pat-conditions"
                 label="Medical conditions (optional)"
                 value={medicalConditions}
                 onChange={(e) => setMedicalConditions(e.target.value)}
               />
+              <p className="text-xs text-coax-subtle sm:col-span-2">
+                Allergies and medical conditions are safety-critical: they are
+                pinned above the patient’s record for every role that can open
+                it.
+              </p>
             </div>
-            <p className="text-xs text-coax-subtle sm:col-span-2">
-              Allergies and medical conditions are safety-critical: they are
-              pinned above the patient&apos;s record for every role that can open
-              it.
-            </p>
             <div className="sm:col-span-2">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? "Saving…" : "Save patient record"}
               </Button>
             </div>
@@ -202,7 +214,7 @@ export default function AdminPatientsPage() {
         </Card>
       )}
 
-      <div className="rounded-lg border border-coax-border bg-coax-surface">
+      <div className="coax-glass-panel rounded-2xl border">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-coax-border px-4 py-3">
           <div className="w-full max-w-sm">
             <Input
@@ -221,11 +233,11 @@ export default function AdminPatientsPage() {
         </div>
 
         {loading && patients.length === 0 ? (
-          <div className="divide-y divide-coax-border" aria-hidden="true">
+          <div className="divide-y divide-coax-border" role="status" aria-label="Loading patients">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="px-4 py-4">
-                <div className="h-3.5 w-40 animate-pulse rounded bg-coax-border" />
-                <div className="mt-2 h-3 w-56 animate-pulse rounded bg-coax-disabled" />
+                <div className="coax-skeleton h-3.5 w-40 rounded" />
+                <div className="coax-skeleton mt-2 h-3 w-56 rounded" />
               </div>
             ))}
           </div>
@@ -249,7 +261,7 @@ export default function AdminPatientsPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-hidden">
+            <div className="overflow-x-auto">
               <table className="hidden w-full border-collapse text-sm md:table">
                 <thead>
                   <tr className="border-b border-coax-border bg-coax-bg text-left text-xs font-medium uppercase tracking-wide text-coax-subtle">
@@ -264,15 +276,16 @@ export default function AdminPatientsPage() {
                       <td className="px-4 py-3">
                         <Link
                           href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
-                          className="font-medium text-coax-primary hover:underline"
+                          className="rounded-sm font-medium text-coax-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
                         >
                           {patient.full_name}
                         </Link>
                       </td>
                       <td className="px-4 py-3 text-coax-muted">
-                        <span className="tabular-nums">{patient.phone}</span>
-                        <span className="mx-1.5 text-coax-muted">·</span>
-                        {patient.email ?? <span className="text-coax-subtle">No email</span>}
+                        <span className="block whitespace-nowrap tabular-nums">{patient.phone}</span>
+                        <span className="block truncate text-xs text-coax-subtle">
+                          {patient.email ?? "No email"}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         {patient.allergies ? (
@@ -291,14 +304,14 @@ export default function AdminPatientsPage() {
                   <li key={patient.id}>
                     <Link
                       href={`/site/${clinic.slug}/admin/patients/${patient.id}`}
-                      className="block px-4 py-3 hover:bg-coax-bg"
+                      className="block min-h-11 px-4 py-3 hover:bg-coax-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coax-primary"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-coax-primary">
                             {patient.full_name}
                           </p>
-                          <p className="mt-0.5 truncate text-xs text-coax-muted">
+                          <p className="mt-0.5 truncate text-xs tabular-nums text-coax-muted">
                             {patient.phone}
                             {patient.email ? ` · ${patient.email}` : ""}
                           </p>

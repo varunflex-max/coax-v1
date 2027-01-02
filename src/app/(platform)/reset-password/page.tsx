@@ -93,20 +93,21 @@ export default function ResetPasswordPage() {
           description="Choose a new password for your COAX account."
         >
           {state === "checking" && (
-            <p className="text-sm text-coax-muted">
-              Validating your password reset link…
-            </p>
+            <div role="status" aria-live="polite" className="space-y-2">
+              <div className="coax-skeleton h-5 w-48 rounded-lg" />
+              <span className="sr-only">Validating your password reset link…</span>
+            </div>
           )}
 
           {state === "unavailable" && (
             <div className="space-y-4">
               <Alert tone="danger" title="Reset link unavailable">
                 This password reset link is invalid or has expired. Request a
-                new reset email from the owner sign-in page.
+                new reset email from the sign-in page.
               </Alert>
               <Link
-                href="/onboarding/owner"
-                className="inline-flex min-h-11 items-center text-sm font-medium text-coax-primary hover:text-coax-primary-hover"
+                href="/login"
+                className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-coax-primary hover:text-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
               >
                 Return to sign in
               </Link>
@@ -119,8 +120,8 @@ export default function ResetPasswordPage() {
                 Your password has been changed. Sign in with your new password.
               </Alert>
               <Link
-                href="/onboarding/owner"
-                className="inline-flex min-h-11 items-center text-sm font-medium text-coax-primary hover:text-coax-primary-hover"
+                href="/login"
+                className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-coax-primary hover:text-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
               >
                 Go to sign in
               </Link>

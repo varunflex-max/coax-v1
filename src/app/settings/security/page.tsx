@@ -208,7 +208,16 @@ export default function AccountSecurityPage() {
           </p>
         </div>
 
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && (
+          <Alert tone="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{error}</span>
+              <Button size="sm" variant="outline" onClick={() => void loadStatus()}>
+                Retry
+              </Button>
+            </div>
+          </Alert>
+        )}
         {message && <Alert tone="success">{message}</Alert>}
 
         {signedOut ? (
@@ -218,21 +227,25 @@ export default function AccountSecurityPage() {
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Link
-                href="/onboarding/owner"
-                className="coax-glass-btn inline-flex h-11 items-center rounded-full bg-coax-primary px-5 text-sm font-medium text-white hover:bg-coax-primary-hover"
+                href="/login"
+                className="coax-glass-btn inline-flex h-11 items-center rounded-full bg-coax-primary px-5 text-sm font-medium text-white hover:bg-coax-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
               >
                 Sign in
               </Link>
               <Link
                 href="/onboarding/staff"
-                className="coax-glass-btn coax-glass-control inline-flex h-11 items-center rounded-full border border-white/80 px-5 text-sm font-medium text-coax-text"
+                className="coax-glass-btn coax-glass-control inline-flex h-11 items-center rounded-full border border-white/80 px-5 text-sm font-medium text-coax-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2"
               >
                 Staff sign in
               </Link>
             </div>
           </Card>
         ) : loading && !status ? (
-          <p className="text-sm text-coax-subtle">Loading security settings…</p>
+          <div role="status" aria-live="polite" className="space-y-4">
+            <div className="coax-skeleton h-28 w-full rounded-2xl" />
+            <div className="coax-skeleton h-40 w-full rounded-2xl" />
+            <span className="sr-only">Loading security settings…</span>
+          </div>
         ) : (
           <>
             <Card
@@ -304,6 +317,7 @@ export default function AccountSecurityPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          className="border-coax-danger-border text-coax-danger hover:border-coax-danger hover:bg-coax-danger-bg"
                           disabled={busy}
                           onClick={() => {
                             setPendingUnenrollFactor(factor.id);

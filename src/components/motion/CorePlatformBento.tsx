@@ -95,7 +95,7 @@ export function CorePlatformBento() {
                   <button
                     type="button"
                     onClick={resetQueue}
-                    className="cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-coax-on-dark-muted"
+                    className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-coax-on-dark-muted sm:min-h-7 sm:px-2.5"
                   >
                     Reset
                   </button>
@@ -187,7 +187,7 @@ export function CorePlatformBento() {
             onClick={() =>
               setSafetyIndex((i) => (i + 1) % SAFETY_SAMPLES.length)
             }
-            className={`mt-5 flex w-full cursor-pointer items-center justify-between gap-2 border-t border-white/16 pt-4 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${safety.tone}`}
+            className={`mt-5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 border-t border-white/16 pt-4 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 sm:min-h-0 ${safety.tone}`}
           >
             <span className="flex items-center gap-2">
               <svg
@@ -250,13 +250,13 @@ export function CorePlatformBento() {
               <button
                 type="button"
                 onClick={() => void handleCopyLink()}
-                className="cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/90"
+                className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium text-white/90 sm:min-h-7 sm:min-w-0 sm:px-2.5"
               >
                 {copied ? "Copied" : "Copy"}
               </button>
               <Link
                 href="/demo"
-                className="font-semibold text-[#9ee0bf]"
+                className="inline-flex min-h-11 items-center font-semibold text-[#9ee0bf] sm:min-h-0"
               >
                 Live →
               </Link>
@@ -318,7 +318,7 @@ export function CorePlatformBento() {
             </div>
             <Link
               href="/onboarding/owner"
-              className="text-xs font-semibold text-[#9ee0bf]"
+              className="inline-flex min-h-11 items-center text-xs font-semibold text-[#9ee0bf] sm:min-h-0"
             >
               Add clinic →
             </Link>

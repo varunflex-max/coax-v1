@@ -12,7 +12,7 @@ import { LegalAcceptanceCheckbox } from "@/components/legal/LegalAcceptanceCheck
 import { AppHeader } from "@/components/shell/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/FormControls";
-import { Alert, Card, StatusBadge } from "@/components/ui/Primitives";
+import { Alert, Card, EmptyState, StatusBadge } from "@/components/ui/Primitives";
 import { sanitizeAuthRedirectPath } from "@/lib/auth/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { clinicSlugSchema } from "@/lib/validation/common";
@@ -408,10 +408,10 @@ export default function OwnerOnboardingPage() {
       <AppHeader />
       <main className="animate-coax-fade-up mx-auto max-w-2xl space-y-6 px-4 pt-24 pb-12 sm:px-6 sm:pt-28">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-[-0.02em] text-coax-text sm:text-3xl">
+          <h1 className="text-h1 text-coax-text">
             Clinic Owner &amp; Manager Portal
           </h1>
-          <p className="mt-1 text-sm text-coax-muted">
+          <p className="mt-1 text-body text-coax-muted">
             Separate owner/manager onboarding for subscription selection and
             multi-clinic registration (max {MAX_CLINICS_PER_ACCOUNT} clinics).
           </p>
@@ -440,7 +440,7 @@ export default function OwnerOnboardingPage() {
                 type="button"
                 aria-current={active ? "step" : undefined}
                 onClick={() => setStep(item.num)}
-                className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-10 sm:text-[13px] ${
+                className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 text-caption font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary sm:min-h-10 ${
                   active
                     ? "bg-coax-primary text-white shadow-sm"
                     : "text-coax-muted hover:bg-white/70 hover:text-coax-text"
@@ -450,7 +450,7 @@ export default function OwnerOnboardingPage() {
                 {done && !active && (
                   <span
                     aria-hidden="true"
-                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-coax-success-bg text-[10px] font-bold text-coax-success"
+                    className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-coax-success-bg text-caption font-bold text-coax-success"
                   >
                     ✓
                   </span>
@@ -487,8 +487,8 @@ export default function OwnerOnboardingPage() {
                   title="Signed in as"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium text-coax-text">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-all text-sm font-medium text-coax-text">
                         {authUser.email}
                       </p>
                       <p className="text-xs">
@@ -534,7 +534,7 @@ export default function OwnerOnboardingPage() {
               </div>
             ) : (
               <>
-                <div className="mb-4 flex gap-2">
+                <div className="mb-4 flex flex-wrap gap-2">
                   {(["register", "login", "reset"] as const).map((mode) => (
                     <Button
                       key={mode}
@@ -692,47 +692,56 @@ export default function OwnerOnboardingPage() {
             </div>
           )}
 
-          <div className="mb-6 grid gap-3 sm:grid-cols-2">
-            {clinics.map((clinic) => (
-              <div
-                key={clinic.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-coax-border/70 bg-white/85 p-4 shadow-2xs transition-[border-color,box-shadow] duration-200 hover:border-coax-primary/40 hover:shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-coax-text">
-                      {clinic.name}
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-coax-subtle">
-                      {clinic.slug}.coax.com
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-coax-muted">
-                      {clinic.timezone}
-                    </p>
+          {clinics.length === 0 ? (
+            <div className="mb-6">
+              <EmptyState
+                title="No clinics registered yet"
+                description="Register your first clinic below to launch its website and admin workspace."
+              />
+            </div>
+          ) : (
+            <div className="mb-6 grid gap-3 sm:grid-cols-2">
+              {clinics.map((clinic) => (
+                <div
+                  key={clinic.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-coax-border/70 bg-white/85 p-4 shadow-2xs transition-[border-color,box-shadow] duration-200 hover:border-coax-primary/40 hover:shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-coax-text">
+                        {clinic.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-coax-subtle">
+                        {clinic.slug}.coax.com
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-coax-muted">
+                        {clinic.timezone}
+                      </p>
+                    </div>
+                    <StatusBadge label={clinic.status} tone="success" />
                   </div>
-                  <StatusBadge label={clinic.status} tone="success" />
+                  <div className="flex flex-wrap items-center gap-2 border-t border-coax-border/30 pt-3">
+                    <Link
+                      href={`/site/${clinic.slug}/admin/verification`}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-coax-border-input bg-coax-surface px-3 py-1.5 text-xs font-medium text-coax-text transition-colors hover:bg-coax-bg sm:min-h-8"
+                    >
+                      Verification
+                    </Link>
+                    <Link
+                      href={`/site/${clinic.slug}/admin`}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-coax-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover sm:min-h-8"
+                    >
+                      Open admin
+                    </Link>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 border-t border-coax-border/30 pt-3">
-                  <Link
-                    href={`/site/${clinic.slug}/admin/verification`}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-coax-border-input bg-coax-surface px-3 py-1.5 text-xs font-medium text-coax-text transition-colors hover:bg-coax-bg sm:min-h-8"
-                  >
-                    Verification
-                  </Link>
-                  <Link
-                    href={`/site/${clinic.slug}/admin`}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full bg-coax-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-coax-primary-hover sm:min-h-8"
-                  >
-                    Open admin
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           <form
             onSubmit={handleRegisterClinic}
-            className="grid gap-4 border-t border-coax-border pt-5 sm:grid-cols-3"
+            className="grid gap-4 border-t border-coax-border pt-5 sm:grid-cols-2 lg:grid-cols-3"
           >
             <Input
               id="clinic-name"
@@ -761,7 +770,7 @@ export default function OwnerOnboardingPage() {
                 { value: "Australia/Sydney", label: "Australia/Sydney (AEST)" },
               ]}
             />
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2 lg:col-span-3">
               <Button
                 type="submit"
                 disabled={busy || clinics.length >= MAX_CLINICS_PER_ACCOUNT}

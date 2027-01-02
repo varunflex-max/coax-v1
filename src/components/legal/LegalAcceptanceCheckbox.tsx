@@ -19,26 +19,26 @@ export function LegalAcceptanceCheckbox({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 shrink-0 rounded border-coax-border-input text-coax-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary"
+        className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-coax-border-input accent-coax-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary"
       />
-      <label htmlFor={id}>
+      <label htmlFor={id} className="cursor-pointer">
         I have read and accept the current{" "}
         <Link
           href="/legal/terms"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-coax-primary underline"
+          className="font-medium text-coax-primary underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-1"
         >
-          Terms of Service
+          Terms of Service<span className="sr-only"> (opens in new tab)</span>
         </Link>{" "}
         and acknowledge the{" "}
         <Link
           href="/legal/privacy"
           target="_blank"
           rel="noopener noreferrer"
-          className="font-medium text-coax-primary underline"
+          className="font-medium text-coax-primary underline rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-1"
         >
-          Privacy Notice
+          Privacy Notice<span className="sr-only"> (opens in new tab)</span>
         </Link>
         , including appointment reminders and account security emails.
       </label>

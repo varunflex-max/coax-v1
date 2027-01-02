@@ -261,11 +261,11 @@ export function PlatformAdminClient({
                     className="space-y-3 rounded-2xl border border-coax-border bg-coax-bg/60 p-4"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold text-coax-text">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-semibold text-coax-text">
                           {row.clinicName}
                         </p>
-                        <p className="text-xs text-coax-subtle">
+                        <p className="break-words text-xs text-coax-subtle">
                           {row.slug}.coax.com · {row.planLabel}
                         </p>
                       </div>
@@ -280,7 +280,7 @@ export function PlatformAdminClient({
                         }
                       />
                     </div>
-                    <p className="text-xs text-coax-muted">{row.ownerEmail}</p>
+                    <p className="break-all text-xs text-coax-muted">{row.ownerEmail}</p>
                     {row.verificationStatus &&
                       row.verificationStatus !== "unverified" && (
                         <div className="flex flex-wrap items-center gap-2">
@@ -449,6 +449,7 @@ export function PlatformAdminClient({
         confirmVariant={
           pendingTarget?.status === "suspended" ? "primary" : "danger"
         }
+        loading={busy}
         onCancel={() => setPendingTarget(null)}
         onConfirm={handleConfirmToggle}
       />

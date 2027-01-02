@@ -178,7 +178,7 @@ export default function StaffOnboardingPage() {
                 </p>
                 <Link
                   href={`/site/${verified.clinicSlug}/admin`}
-                  className="mt-2 inline-block font-semibold text-coax-primary underline"
+                  className="mt-2 inline-flex min-h-11 items-center rounded-md font-semibold text-coax-primary underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coax-primary focus-visible:ring-offset-2 sm:min-h-0"
                 >
                   Continue to Clinic Admin Portal →
                 </Link>
@@ -212,8 +212,8 @@ export default function StaffOnboardingPage() {
 
           {verified && !joined && (
             <div className="mt-5 space-y-3 rounded-lg border border-coax-border bg-coax-primary-tint p-4">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-coax-text">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 break-words text-sm font-semibold text-coax-text">
                   {verified.clinicName}
                 </p>
                 <StatusBadge
