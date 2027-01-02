@@ -546,7 +546,7 @@ describe("verification layer routes enforce auth and validation", () => {
     expect(layout).toContain("CookieConsentBanner");
     expect(footer).toContain('href="/legal/terms"');
     expect(footer).toContain('href="/legal/privacy"');
-    expect(footer).toContain('href="/legal/cookies"');
+    expect(footer).toContain('href="/legal/cookie"');
     expect(
       fs.existsSync(path.join(root, "src/app/legal/[doc]/page.tsx")),
     ).toBe(true);

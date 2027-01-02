@@ -69,13 +69,15 @@ function isPlaceholderSupabaseUrl(url: string | undefined): boolean {
 function isTestMode(): boolean {
   // Never treat CI=true as a rate-limit bypass in runtime code.
   // Allow Playwright/test-placeholder mode only when explicit placeholder
-  // credentials are configured so a real production deployment can never
-  // downgrade durable rate limiting to per-isolate memory.
+  // credentials are configured AND we are NOT in production.
+  // Production MUST NEVER fall back to in-memory rate limiting.
+  if (process.env.NODE_ENV === "production") {
+    return false;
+  }
   return (
     (process.env.PLAYWRIGHT_TEST === "true" &&
       isPlaceholderSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)) ||
-    (process.env.NODE_ENV !== "production" &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.includes("placeholder") === true)
+    (process.env.SUPABASE_SERVICE_ROLE_KEY?.includes("placeholder") === true)
   );
 }
 

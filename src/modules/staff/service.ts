@@ -89,6 +89,7 @@ export async function redeemStaffRegistrationCode(
 ) {
   const parsed = redeemStaffCodeSchema.parse(input);
   const user = await requireVerifiedUser();
+  // Rate limit FIRST — before any code validation or DB lookups.
   await checkRateLimit(`staff-code:${user.id}`, 10, 60_000);
 
   const codeHash = hashRegistrationCode(parsed.code);

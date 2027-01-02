@@ -397,45 +397,54 @@ export async function POST(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const adminAny = admin as any;
 
-    // Idempotency guard against already-completed duplicate deliveries.
-    // The event is recorded only after processing succeeds, so a transient
-    // failure leaves no terminal row and Razorpay's retry can apply it.
-    const { data: existing, error: existingErr } = await admin
-      .from("webhook_events")
-      .select("id")
-      .eq("id", eventId)
-      .maybeSingle();
-    if (existingErr) {
-      throw new AppError("INTERNAL_ERROR", "Unable to check webhook event.");
+    // Atomic idempotency: claim the event for processing.
+    // Returns TRUE if newly inserted OR transitioned from 'failed' -> 'pending'.
+    // Returns FALSE if already 'pending', 'processed', or 'ignored'.
+    const { data: claimed, error: claimErr } = await adminAny.rpc("claim_webhook_event", {
+      p_event_id: eventId,
+      p_event_type: eventType,
+    });
+    if (claimErr) {
+      throw new AppError("INTERNAL_ERROR", "Unable to claim webhook event.");
     }
-    if (existing) {
+    if (!claimed) {
+      // Already processed/ignored by another delivery — deduplicate.
       return NextResponse.json({ ok: true, deduplicated: true });
     }
 
     let outcome: Record<string, unknown>;
-    if (eventType.startsWith("subscription.")) {
-      outcome = await handleSubscriptionEvent(admin, adminAny, eventType, payload);
-    } else if (eventType === "order.paid" || eventType === "payment.captured") {
-      outcome = await handlePaidOrderEvent(admin, adminAny, eventType, payload);
-    } else {
-      // payment.failed, refunds, chargebacks and other events do not grant or
-      // revoke entitlements automatically in V1; finance/admin handles refunds
-      // manually via the runbook. Record the event and return 2xx.
-      outcome = { ignored: true, reason: "unhandled_event" };
-    }
-
-    const { error: insertEventErr } = await adminAny.from("webhook_events").insert({
-      id: eventId,
-      event_type: eventType,
-      status: outcome.ignored === true ? "ignored" : "processed",
-      processed_at: new Date().toISOString(),
-    });
-
-    if (insertEventErr) {
-      if (insertEventErr.code === "23505") {
-        return NextResponse.json({ ok: true, deduplicated: true });
+    let markStatus: "processed" | "failed" | "ignored" = "processed";
+    let markError: string | null = null;
+    try {
+      if (eventType.startsWith("subscription.")) {
+        outcome = await handleSubscriptionEvent(admin, adminAny, eventType, payload);
+      } else if (eventType === "order.paid" || eventType === "payment.captured") {
+        outcome = await handlePaidOrderEvent(admin, adminAny, eventType, payload);
+      } else {
+        // payment.failed, refunds, chargebacks and other events do not grant or
+        // revoke entitlements automatically in V1; finance/admin handles refunds
+        // manually via the runbook. Record the event and return 2xx.
+        outcome = { ignored: true, reason: "unhandled_event" };
+        markStatus = "ignored";
       }
-      throw new AppError("INTERNAL_ERROR", "Unable to record webhook event.");
+    } catch (err) {
+      // Processing failed — mark event as failed so Razorpay retry can re-claim.
+      markStatus = "failed";
+      markError = err instanceof Error ? err.message : "Unknown processing error";
+      throw err; // Re-throw to trigger error response, but event stays 'pending' for retry
+    } finally {
+      // Record final status (processed/failed/ignored) for claimed event.
+      try {
+        if (markStatus === "processed") {
+          await adminAny.rpc("mark_webhook_event_processed", { p_event_id: eventId });
+        } else if (markStatus === "failed") {
+          await adminAny.rpc("mark_webhook_event_failed", { p_event_id: eventId, p_error: markError ?? "Unknown error" });
+        } else if (markStatus === "ignored") {
+          await adminAny.rpc("mark_webhook_event_ignored", { p_event_id: eventId, p_reason: outcome.reason ?? "unhandled_event" });
+        }
+      } catch {
+        // Best-effort status update; claim_webhook_event allows retry on failure.
+      }
     }
 
     logApiEvent({
